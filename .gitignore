@@ -92,4 +92,6 @@ backups/
 configuraciones/biblioteca.db
 
 # Worktrees temporales de herramientas de desarrollo
-.claude/
+# (se ignora todo .claude/ salvo las skills del proyecto)
+.claude/*
+!.claude/skills/
