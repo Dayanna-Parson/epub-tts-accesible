@@ -176,7 +176,7 @@ class VentanaPrincipal(wx.Frame):
         """Suena «aplicación lista» y cierra el informe de arranque en consola."""
         reproducir(APP_READY)
         progreso_arranque.paso("Aplicación lista. Arranque completo.")
-        progreso_arranque.desactivar_seguimiento_importaciones()
+        progreso_arranque.finalizar()
     # ANCLAJE_FIN: APLICACION_LISTA
 
     # ANCLAJE_INICIO: CONFIGURACION_MENUS
@@ -1232,6 +1232,7 @@ class VentanaPrincipal(wx.Frame):
         Solo se ejecuta si han pasado más de 24 horas desde la última comprobación.
         Corre en hilo de fondo para no bloquear la UI al arrancar.
         """
+        progreso_arranque.paso("Comprobando si toca buscar voces nuevas (en segundo plano)")
         from app.motor.verificador_voces_nuevas import VerificadorVocesNuevas
         verificador = VerificadorVocesNuevas()
         if not verificador.puede_verificar():

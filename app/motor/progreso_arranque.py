@@ -69,6 +69,31 @@ def paso(texto: str) -> None:
         _desactivar(_e)
 
 
+class medir:
+    """
+    Mide un tramo del arranque y escribe cuánto ha tardado:
+
+        with progreso_arranque.medir("Cargando la lista de libros"):
+            ...
+
+    Fuera del arranque (tras finalizar()) no escribe nada, así que puede
+    quedarse en funciones que también se llaman más tarde.
+    """
+
+    def __init__(self, texto: str):
+        self._texto = texto
+        self._t0 = 0.0
+
+    def __enter__(self):
+        paso(self._texto)
+        self._t0 = time.perf_counter()
+        return self
+
+    def __exit__(self, tipo, valor, traza):
+        paso(f"  {self._texto}: {_segundos(time.perf_counter() - self._t0)} s")
+        return False
+
+
 def _desactivar(motivo) -> None:
     global _activo
     _activo = False
@@ -162,7 +187,12 @@ def activar_seguimiento_importaciones() -> None:
     sys.meta_path.insert(0, _VigilanteImportaciones())
 
 
-def desactivar_seguimiento_importaciones() -> None:
-    """Retira el vigilante: tras el arranque ya no aporta nada."""
+def finalizar() -> None:
+    """
+    Cierra el informe al terminar el arranque: retira el vigilante de
+    importaciones y silencia paso() y medir() para el resto de la sesión.
+    """
+    global _activo
     sys.meta_path[:] = [b for b in sys.meta_path if not isinstance(b, _VigilanteImportaciones)]
+    _activo = False
 # ANCLAJE_FIN: PROGRESO_ARRANQUE

@@ -17,6 +17,7 @@ from app.motor.renombrador_biblioteca import (
 )
 from app.interfaz.dialogos import DialogoArchivoNoEncontrado, DialogoAgruparCarpetas
 from app.motor import anunciador_lector as voz
+from app.motor import progreso_arranque
 from app.motor.anunciador_voz import AnunciadorVoz
 from app.motor.reproductor_sonidos import (
     reproducir, SUCCESS, ERROR, LIST_NAV, MOVE_UP, MOVE_DOWN, CLEAR,
@@ -131,9 +132,16 @@ class PestanaBiblioteca(wx.Panel):
             target=self._crear_backup_biblioteca_en_hilo, daemon=True
         ).start()
 
-        wx.CallAfter(self._cargar_arbol_categorias)
-        wx.CallAfter(self._cargar_lista_etiquetas)
-        wx.CallAfter(self._cargar_libros)
+        wx.CallAfter(self._carga_inicial_biblioteca)
+
+    def _carga_inicial_biblioteca(self):
+        """Primera carga de las tres listas, cronometrada en el informe de arranque."""
+        with progreso_arranque.medir("Biblioteca: cargando categorías"):
+            self._cargar_arbol_categorias()
+        with progreso_arranque.medir("Biblioteca: cargando etiquetas y sagas"):
+            self._cargar_lista_etiquetas()
+        with progreso_arranque.medir("Biblioteca: cargando la lista de libros"):
+            self._cargar_libros()
 
     @staticmethod
     def _crear_backup_biblioteca_en_hilo():

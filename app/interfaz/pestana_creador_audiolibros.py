@@ -869,8 +869,10 @@ class PestanaCreadorAudiolibros(wx.Panel):
 
         resultado = []
 
-        from app.motor.cliente_nube_voces import GestorVoces
-        todas = GestorVoces().obtener_todas_las_voces()
+        from app.motor import progreso_arranque
+        with progreso_arranque.medir("Creador: leyendo la caché de voces de nube"):
+            from app.motor.cliente_nube_voces import GestorVoces
+            todas = GestorVoces().obtener_todas_las_voces()
         for proveedor_id, voces in todas.items():
             for voz in voces:
                 if voz.get("id") in favoritos:
@@ -879,16 +881,18 @@ class PestanaCreadorAudiolibros(wx.Panel):
                     resultado.append(entrada)
 
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for voz in ClienteSapi5().obtener_voces():
-                if voz.get("id") in favoritos:
-                    resultado.append(dict(voz))
+            with progreso_arranque.medir("Creador: buscando voces locales SAPI5"):
+                from app.servicios.cliente_sapi5 import ClienteSapi5
+                for voz in ClienteSapi5().obtener_voces():
+                    if voz.get("id") in favoritos:
+                        resultado.append(dict(voz))
         except Exception:
             logger.exception("[PestanaCreadorAudiolibros] Error al cargar voces locales SAPI5")
 
         try:
             from app.servicios.cliente_sapi32_bridge import ClienteSapi32Bridge
-            bridge = ClienteSapi32Bridge()
+            with progreso_arranque.medir("Creador: arrancando el puente de voces de 32 bits"):
+                bridge = ClienteSapi32Bridge()
             if bridge.conectado:
                 for voz in bridge.obtener_voces():
                     if voz.get("id") in favoritos:
