@@ -94,6 +94,7 @@ app/
 │   ├── gestor_backups.py         # Copias rotativas de proyectos.json y biblioteca.db, solo si cambiaron
 │   ├── anunciador_lector.py      # accessible_output3: anuncios de interfaz al lector de pantalla activo
 │   ├── anunciador_voz.py         # pyttsx3: cola de voz para ráfagas rápidas (progreso de escaneo)
+│   ├── progreso_arranque.py      # Informe en consola de cada paso del arranque, con tiempos (solo desarrollo, sin _())
 │   ├── grabador_audio.py         # Grabación silenciosa a archivo: fragmentos y audiolibros completos
 │   ├── procesador_etiquetas.py   # Parsea {{@voz}} y fragmenta para grabación
 │   ├── reproductor_voz.py        # Cola TTS asíncrona interactiva. Orquesta todos los motores.

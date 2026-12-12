@@ -4,6 +4,15 @@ import sys
 import os
 import traceback
 import threading
+
+# ANCLAJE_INICIO: PROGRESO_ARRANQUE_INICIO
+# Informe en consola de cada paso del arranque (ver app/motor/progreso_arranque.py).
+# Va antes de "import wx" para que también se mida lo que tarda en cargar wxPython.
+from app.motor import progreso_arranque
+progreso_arranque.activar_seguimiento_importaciones()
+progreso_arranque.paso("Iniciando Epub TTS Accesible")
+# ANCLAJE_FIN: PROGRESO_ARRANQUE_INICIO
+
 import wx
 
 # ── Directorio raíz del proyecto ─────────────────────────────────────────────
@@ -104,6 +113,7 @@ logging.getLogger("comtypes").setLevel(logging.ERROR)
 logger = logging.getLogger(__name__)
 
 # ── Migración de archivos de configuración ────────────────────────────────────
+progreso_arranque.paso("Registros preparados; revisando archivos de configuración")
 try:
     sys.path.insert(0, _RAIZ)
     from app.config_rutas import migrar_archivos_config, RAIZ as _RAIZ_APP, CONFIG_DIR as _CONFIG_DIR
@@ -194,6 +204,7 @@ def _limpiar_temporales_huerfanos():
                     "No se pudo eliminar temporal huérfano %s: %s", ruta, _e
                 )
 
+progreso_arranque.paso("Limpiando temporales de audio de sesiones anteriores")
 try:
     _limpiar_temporales_huerfanos()
 except Exception as _e:
@@ -230,6 +241,7 @@ sys.excepthook        = _manejador_excepcion_global
 threading.excepthook  = _manejador_excepcion_hilo
 
 # ── Importación de la ventana principal ───────────────────────────────────────
+progreso_arranque.paso("Cargando los módulos de la interfaz (suele ser el paso más largo)")
 try:
     from app.interfaz.ventana_principal import VentanaPrincipal
 except ImportError as e:
@@ -243,6 +255,7 @@ class EpubTTSApp(wx.App):
     """Aplicación principal de Epub-TTS."""
 
     def OnInit(self):
+        progreso_arranque.paso("Módulos cargados; construyendo la ventana principal")
         try:
             self.frame = VentanaPrincipal(None, titulo="Epub-TTS")
             return True
@@ -282,6 +295,7 @@ if __name__ == "__main__":
     # ANCLAJE_FIN: MODO_AUXILIAR_HABLAR_INTERNO
 
     try:
+        progreso_arranque.paso("Creando la aplicación wx")
         app = EpubTTSApp(False)
         app.MainLoop()
     except Exception:
