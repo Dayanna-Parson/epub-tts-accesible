@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 
 import wx
@@ -83,6 +84,9 @@ class ClienteSapi32Bridge:
     # ── Inicialización ────────────────────────────────────────────────────────
 
     def _inicializar(self):
+        if sys.platform != "win32":
+            # Las voces SAPI5 de 32 bits solo existen en Windows.
+            return
         if not os.path.isfile(_RUTA_AUXILIAR):
             logger.warning(
                 "[SAPI32] auxiliar_sapi32.exe no encontrado en %s", _RUTA_AUXILIAR

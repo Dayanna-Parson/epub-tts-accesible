@@ -1443,8 +1443,8 @@ class PanelSapi5(wx.Panel):
     def cargar_datos(self):
         self.voces_todas = []
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for v in ClienteSapi5().obtener_voces():
+            from app.servicios.cliente_voz_local import ClienteVozLocal
+            for v in ClienteVozLocal().obtener_voces():
                 v["es_nueva"] = False
                 self.voces_todas.append(v)
         except Exception:

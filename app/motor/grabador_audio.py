@@ -23,6 +23,7 @@ Chunking inteligente para textos largos:
 
 import os
 import re
+import sys
 import json
 import logging
 import tempfile
@@ -934,6 +935,26 @@ class GrabadorAudio:
         Convierte a MP3 320 kbps con pydub preservando la frecuencia de muestreo.
         Fallback: renombra el WAV a .mp3 si pydub/ffmpeg no están disponibles.
         """
+        nombre_voz = (
+            datos_voz.get('nombre', '') if isinstance(datos_voz, dict) else str(datos_voz)
+        )
+        base    = ruta_salida.rsplit('.', 1)[0]
+        ruta_wav = base + '_tmp.wav'
+
+        if sys.platform == 'darwin':
+            # macOS: voz local con «say» (mismas voces que VoiceOver).
+            from app.servicios.cliente_voz_mac import generar_wav
+            try:
+                generar_wav(texto, nombre_voz, self._velocidad, ruta_wav)
+            except Exception as e:
+                raise Exception(f"Error de la voz del Mac al escribir audio: {e}")
+        else:
+            self._generar_wav_sapi5(texto, nombre_voz, ruta_wav)
+
+        self._convertir_wav_local_a_mp3(texto, ruta_wav, ruta_salida)
+
+    def _generar_wav_sapi5(self, texto: str, nombre_voz: str, ruta_wav: str):
+        """Windows: SAPI5 escribe el WAV directamente con SpFileStream."""
         try:
             import comtypes.client
         except ImportError:
@@ -941,9 +962,6 @@ class GrabadorAudio:
 
         sapi = comtypes.client.CreateObject("SAPI.SpVoice")
 
-        nombre_voz = (
-            datos_voz.get('nombre', '') if isinstance(datos_voz, dict) else str(datos_voz)
-        )
         if nombre_voz:
             try:
                 voces = sapi.GetVoices()
@@ -955,9 +973,6 @@ class GrabadorAudio:
             except Exception as e:
                 logger.warning(f"[SAPI5] No se pudo seleccionar '{nombre_voz}': {e}")
 
-        base    = ruta_salida.rsplit('.', 1)[0]
-        ruta_wav = base + '_tmp.wav'
-
         try:
             sapi.Rate   = int((self._velocidad / 5) - 10)   # −10..+10
             sapi.Volume = self._volumen                      # 0..100
@@ -968,6 +983,9 @@ class GrabadorAudio:
             stream.Close()
         except Exception as e:
             raise Exception(f"Error SAPI5 al escribir audio: {e}")
+
+    def _convertir_wav_local_a_mp3(self, texto: str, ruta_wav: str, ruta_salida: str):
+        """Comprueba que el WAV de la voz local tiene audio real y lo pasa a MP3 320k."""
 
         # Comprobación real de audio, no solo de tamaño de archivo: un WAV
         # con cabecera pero sin fotogramas de audio (silencio total) ocupa
@@ -1000,6 +1018,11 @@ class GrabadorAudio:
             from pydub import AudioSegment
             audio = AudioSegment.from_wav(ruta_wav)
             audio = audio.set_frame_rate(44100).set_channels(1)
+            if sys.platform == 'darwin' and 0 < self._volumen < 100:
+                # «say» no tiene volumen propio: se aplica aquí (SAPI5 ya
+                # lo aplica al generar el WAV en Windows).
+                import math
+                audio = audio + 20 * math.log10(self._volumen / 100)
             audio.export(ruta_salida, format='mp3', bitrate='320k')
             convertido = True
             logger.info(f"[SAPI5] MP3 320k: {os.path.basename(ruta_salida)}")
@@ -1464,8 +1487,8 @@ class GrabadorAudio:
                 ClientePolly().hablar(texto_prueba, datos_voz)
 
             else:
-                from app.servicios.cliente_sapi5 import ClienteSapi5
-                cliente = ClienteSapi5()
+                from app.servicios.cliente_voz_local import ClienteVozLocal
+                cliente = ClienteVozLocal()
                 if isinstance(datos_voz, dict):
                     nombre = datos_voz.get('nombre', '')
                     if nombre:

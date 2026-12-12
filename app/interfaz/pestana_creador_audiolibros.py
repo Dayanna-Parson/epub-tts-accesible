@@ -882,8 +882,8 @@ class PestanaCreadorAudiolibros(wx.Panel):
 
         try:
             with progreso_arranque.medir("Creador: buscando voces locales SAPI5"):
-                from app.servicios.cliente_sapi5 import ClienteSapi5
-                for voz in ClienteSapi5().obtener_voces():
+                from app.servicios.cliente_voz_local import ClienteVozLocal
+                for voz in ClienteVozLocal().obtener_voces():
                     if voz.get("id") in favoritos:
                         resultado.append(dict(voz))
         except Exception:

@@ -49,7 +49,7 @@ Nunca reescribas un archivo completo si solo hay que modificar un bloque. Entreg
 | HTTP asíncrono (preparado) | `httpx` |
 | EPUB | EbookLib + BeautifulSoup4 |
 | Sonidos del sistema | `wx.adv.Sound` + `winsound` (fallback) |
-| TTS local | SAPI5 64 bits (`cliente_sapi5.py`) + SAPI5 32 bits vía proceso puente (`cliente_sapi32_bridge.py`) |
+| TTS local | Windows: SAPI5 64 bits (`cliente_sapi5.py`) + SAPI5 32 bits vía proceso puente (`cliente_sapi32_bridge.py`). macOS: comando `say` (`cliente_voz_mac.py`). Selección por sistema en `cliente_voz_local.py` |
 | TTS nube | Azure Neural, Amazon Polly, Deepgram Aura-2, ElevenLabs |
 | Asistente de Biblioteca | Google Gemini (`cliente_gemini.py`), REST puro con `requests`, sin SDK |
 | Anuncios de interfaz para NVDA | `accessible_output3` (`anunciador_lector.py`) — habla directo al lector de pantalla activo |
@@ -117,7 +117,9 @@ app/
 │   ├── cliente_eleven.py         # ElevenLabs. Multilingüe. Streaming.
 │   ├── cliente_deepgram.py       # Deepgram Aura-2. REST puro. Pay-as-you-go. Caché LRU.
 │   ├── cliente_sapi5.py          # SAPI5 64 bits. Fallback siempre disponible.
-│   ├── cliente_sapi32_bridge.py  # SAPI5 32 bits (Eloquence, RealSpeak). Proceso puente.
+│   ├── cliente_sapi32_bridge.py  # SAPI5 32 bits (Eloquence, RealSpeak). Proceso puente. Solo Windows.
+│   ├── cliente_voz_mac.py        # macOS: voz local con «say» (voces de VoiceOver). Misma interfaz que ClienteSapi5.
+│   ├── cliente_voz_local.py      # Elige ClienteSapi5 (Windows) o ClienteVozMac (macOS) como ClienteVozLocal.
 │   └── cliente_gemini.py         # Asistente de Biblioteca: listar_modelos()/enviar_mensaje(), Google Search Grounding
 └── config_rutas.py               # Rutas absolutas. cargar_claves() / guardar_claves().
 
@@ -162,10 +164,12 @@ Archivos de configuración (en `/configuraciones/`):
 
 ### Voces locales: dos proveedores
 
-- `local` → `cliente_sapi5.py` (64 bits, siempre disponible)
-- `local_32` → `cliente_sapi32_bridge.py` (32 bits vía proceso puente, requiere `bin/auxiliar_sapi32.exe`)
+- `local` → `ClienteVozLocal` de `cliente_voz_local.py`: `cliente_sapi5.py` en Windows (64 bits, siempre disponible) y `cliente_voz_mac.py` en macOS (comando `say`, ids con prefijo `macos:`).
+- `local_32` → `cliente_sapi32_bridge.py` (32 bits vía proceso puente, requiere `bin/auxiliar_sapi32.exe`). Solo Windows: en otros sistemas no arranca y sus voces no aparecen.
 
 El campo `proveedor_id` de cada voz indica cuál de los dos usa. El reproductor enruta automáticamente. Si el puente no está disponible, las voces `local_32` no aparecen en la lista.
+
+**Nunca importes `cliente_sapi5` directamente** fuera de `cliente_voz_local.py`: depende de `comtypes` (solo Windows) y rompería el arranque en macOS. Usa siempre `from app.servicios.cliente_voz_local import ClienteVozLocal`.
 
 ---
 
@@ -330,7 +334,7 @@ Los audiolibros generados desde el Creador de Audiolibros van en `Grabaciones_Ep
 
 ## Motor local previsto
 
-Se descartó **Piper TTS** como candidato a motor local de alta calidad. SAPI5 (64 y 32 bits vía puente) sigue siendo el único motor local de la app y así se queda.
+Se descartó **Piper TTS** como candidato a motor local de alta calidad. En Windows, SAPI5 (64 y 32 bits vía puente) sigue siendo el único motor local y así se queda. En macOS, el motor local es el comando `say` del sistema, sin dependencias añadidas.
 
 ---
 
