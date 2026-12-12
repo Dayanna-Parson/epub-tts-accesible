@@ -93,3 +93,6 @@ configuraciones/biblioteca.db
 
 # Worktrees temporales de herramientas de desarrollo
 .claude/
+
+# Entorno virtual de Python (instalación en macOS)
+.venv/
