@@ -17,6 +17,7 @@ from app.motor.reproductor_sonidos import (
 )
 from app.interfaz.selector_voz_compartido import ListaVocesCheck, PanelProveedorIA
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.arbol_accesible import crear_arbol
 from app.servicios.cliente_gemini import TEMPERATURA_DEFECTO as TEMPERATURA_DEFECTO_GEMINI
 from app.motor.gestor_idioma import traducir as _
 
@@ -2718,7 +2719,9 @@ class PestanaAjustes(wx.Panel):
         self.splitter = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3D)
 
         # --- Árbol de categorías ---
-        self.arbol_cat = wx.TreeCtrl(
+        # crear_arbol: wx.TreeCtrl en Windows; árbol nativo de Cocoa en macOS
+        # (VoiceOver no puede leer wx.TreeCtrl allí).
+        self.arbol_cat = crear_arbol(
             self.splitter,
             style=wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE | wx.TR_HIDE_ROOT,
         )

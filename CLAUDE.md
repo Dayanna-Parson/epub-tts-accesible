@@ -78,6 +78,7 @@ app/
 │   ├── dialogo_voces_nuevas.py   # Notificación de voces nuevas
 │   ├── dialogo_novedades.py      # Novedades de versión
 │   ├── dialogo_asistente_biblioteca.py  # Chat accesible con el Asistente de Biblioteca (Gemini)
+│   ├── arbol_accesible.py        # crear_arbol(): wx.TreeCtrl en Windows, árbol nativo de Cocoa (ArbolMac) en macOS
 │   ├── dialogos.py               # Diálogos compartidos: marcadores, confirmaciones
 │   └── ui_recursos.py            # Helper para iconos con fallback a wx.ArtProvider
 ├── motor/
@@ -287,6 +288,7 @@ Es perezoso y a prueba de fallos: si la librería no está instalada o no hay ni
 La misma interfaz funciona en Windows y macOS: no hay dos versiones de la app. Las diferencias se resuelven en el mismo código con `if sys.platform == "darwin":`, sin tocar lo que ya funciona con NVDA.
 
 - **`wx.TreeCtrl` y `wx.ListCtrl` no son nativos en macOS**: wxWidgets los dibuja por su cuenta y VoiceOver no puede leerlos. En macOS hay que usar los equivalentes nativos (`wx.dataview.DataViewTreeCtrl`, `wx.dataview.DataViewListCtrl`, `wx.ListBox`, `wx.CheckListBox`). No añadas nuevos `TreeCtrl`/`ListCtrl` sin prever su alternativa para macOS.
+- **Árboles:** créalos siempre con `crear_arbol(padre, style=...)` de `app/interfaz/arbol_accesible.py`, nunca con `wx.TreeCtrl(...)`. En Windows devuelve el mismo `wx.TreeCtrl`; en macOS, `ArbolMac` (sobre `DataViewTreeCtrl`, nativo), que imita la API de `wx.TreeCtrl` y sus eventos `EVT_TREE_SEL_CHANGING`/`CHANGED`. Ya migrado: árbol de Ajustes. Pendientes: categorías de Biblioteca, índice de Lectura, árbol de Proyectos (usan edición de etiquetas, menús contextuales y otros eventos que `ArbolMac` aún no imita).
 - Para ver qué controles existen y cuáles son genéricos: `EPUBTTS_VOLCADO_INTERFAZ=1 ./INICIAR_APP.command` escribe `registros/volcado_interfaz.txt` (`app/motor/volcado_interfaz.py`).
 - Lanzador en macOS: `INICIAR_APP.command` (doble clic). Crea `.venv`, instala `requisitos.txt` cuando cambia, actualiza con `git pull --ff-only` si no hay cambios locales y abre la app. Debe conservar saltos de línea LF y permiso de ejecución.
 
