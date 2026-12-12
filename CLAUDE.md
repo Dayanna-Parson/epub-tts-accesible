@@ -95,6 +95,7 @@ app/
 │   ├── anunciador_lector.py      # accessible_output3: anuncios de interfaz al lector de pantalla activo
 │   ├── anunciador_voz.py         # pyttsx3: cola de voz para ráfagas rápidas (progreso de escaneo)
 │   ├── progreso_arranque.py      # Informe en consola de cada paso del arranque, con tiempos (solo desarrollo, sin _())
+│   ├── volcado_interfaz.py       # Diagnóstico: árbol de controles a registros/volcado_interfaz.txt (EPUBTTS_VOLCADO_INTERFAZ=1)
 │   ├── abrir_con_sistema.py      # Abre archivo/carpeta con el programa del sistema (Windows, macOS, Linux); usar en vez de os.startfile
 │   ├── grabador_audio.py         # Grabación silenciosa a archivo: fragmentos y audiolibros completos
 │   ├── procesador_etiquetas.py   # Parsea {{@voz}} y fragmenta para grabación
@@ -280,6 +281,14 @@ Es perezoso y a prueba de fallos: si la librería no está instalada o no hay ni
 **Ojo con `sys.executable` dentro de `AnunciadorVoz`:** cada anuncio se habla en un proceso nuevo (el driver SAPI5 deja de sonar a partir del segundo o tercer aviso si se reutiliza el mismo proceso). Ese proceso se lanza relanzando el propio punto de entrada de la app (`iniciar_epub_tts.py`) con el argumento oculto `--hablar-interno`, interceptado ahí mismo antes de levantar wx — nunca asumas que `sys.executable` es un intérprete de Python real: en el build congelado con PyInstaller es el propio `.exe`, y `sys.executable -c "código"` falla en silencio. Ya pasó una vez (todos los anuncios de `AnunciadorVoz` se quedaban mudos en el portable) y quedó corregido con este patrón.
 
 ---
+
+## Accesibilidad en macOS (VoiceOver)
+
+La misma interfaz funciona en Windows y macOS: no hay dos versiones de la app. Las diferencias se resuelven en el mismo código con `if sys.platform == "darwin":`, sin tocar lo que ya funciona con NVDA.
+
+- **`wx.TreeCtrl` y `wx.ListCtrl` no son nativos en macOS**: wxWidgets los dibuja por su cuenta y VoiceOver no puede leerlos. En macOS hay que usar los equivalentes nativos (`wx.dataview.DataViewTreeCtrl`, `wx.dataview.DataViewListCtrl`, `wx.ListBox`, `wx.CheckListBox`). No añadas nuevos `TreeCtrl`/`ListCtrl` sin prever su alternativa para macOS.
+- Para ver qué controles existen y cuáles son genéricos: `EPUBTTS_VOLCADO_INTERFAZ=1 ./INICIAR_APP.command` escribe `registros/volcado_interfaz.txt` (`app/motor/volcado_interfaz.py`).
+- Lanzador en macOS: `INICIAR_APP.command` (doble clic). Crea `.venv`, instala `requisitos.txt` cuando cambia, actualiza con `git pull --ff-only` si no hay cambios locales y abre la app. Debe conservar saltos de línea LF y permiso de ejecución.
 
 ## Accesibilidad NVDA: checklist obligatorio
 

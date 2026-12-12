@@ -177,6 +177,16 @@ class VentanaPrincipal(wx.Frame):
         reproducir(APP_READY)
         progreso_arranque.paso("Aplicación lista. Arranque completo.")
         progreso_arranque.finalizar()
+
+        # Diagnóstico de accesibilidad bajo demanda (EPUBTTS_VOLCADO_INTERFAZ=1).
+        from app.motor import volcado_interfaz
+        if volcado_interfaz.activado():
+            try:
+                from app.config_rutas import RAIZ
+                ruta = volcado_interfaz.volcar(os.path.join(RAIZ, "registros"))
+                print(f"Volcado de interfaz escrito en: {ruta}", flush=True)
+            except Exception:
+                logger.exception("No se pudo escribir el volcado de interfaz")
     # ANCLAJE_FIN: APLICACION_LISTA
 
     # ANCLAJE_INICIO: CONFIGURACION_MENUS
