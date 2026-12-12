@@ -13,8 +13,6 @@ progreso_arranque.activar_seguimiento_importaciones()
 progreso_arranque.paso("Iniciando Epub TTS Accesible")
 # ANCLAJE_FIN: PROGRESO_ARRANQUE_INICIO
 
-import wx
-
 # ── Directorio raíz del proyecto ─────────────────────────────────────────────
 _RAIZ = os.path.dirname(os.path.abspath(__file__))
 
@@ -132,6 +130,31 @@ logging.basicConfig(
 # comtypes genera líneas INFO muy ruidosas sobre su caché interna — silenciar en archivo
 logging.getLogger("comtypes").setLevel(logging.ERROR)
 logger = logging.getLogger(__name__)
+
+# ANCLAJE_INICIO: MODO_AUXILIAR_HABLAR_INTERNO
+# AnunciadorVoz (app/motor/anunciador_voz.py) relanza este mismo punto de
+# entrada como subproceso para verbalizar un texto puntual con pyttsx3,
+# en vez de asumir que sys.executable es siempre un intérprete de Python
+# real — esa suposición se rompe en el build congelado con PyInstaller,
+# donde sys.executable es el propio epubtts.exe. Interceptarlo aquí,
+# antes de levantar wx, funciona igual en desarrollo y en el portable.
+#
+# Va justo después de configurar el logging y ANTES de importar wx, migrar
+# la configuración, limpiar temporales o cargar la interfaz: antes se
+# interceptaba al final del archivo, así que cada anuncio cargaba la app
+# entera (todas las pestañas y sus librerías) solo para decir una frase.
+if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--hablar-interno":
+    try:
+        import pyttsx3
+        motor = pyttsx3.init()
+        motor.say(sys.argv[2])
+        motor.runAndWait()
+    except Exception:
+        logger.exception("Fallo al verbalizar texto en modo --hablar-interno")
+    sys.exit(0)
+# ANCLAJE_FIN: MODO_AUXILIAR_HABLAR_INTERNO
+
+import wx
 
 # ── Migración de archivos de configuración ────────────────────────────────────
 progreso_arranque.paso("Registros preparados; revisando archivos de configuración")
@@ -294,26 +317,6 @@ class EpubTTSApp(wx.App):
 
 
 if __name__ == "__main__":
-    # ANCLAJE_INICIO: MODO_AUXILIAR_HABLAR_INTERNO
-    # AnunciadorVoz (app/motor/anunciador_voz.py) relanza este mismo punto de
-    # entrada como subproceso para verbalizar un texto puntual con pyttsx3,
-    # en vez de asumir que sys.executable es siempre un intérprete de Python
-    # real — esa suposición se rompe en el build congelado con PyInstaller,
-    # donde sys.executable es el propio epubtts.exe. Interceptarlo aquí,
-    # antes de levantar wx, funciona igual en desarrollo y en el portable.
-    if len(sys.argv) >= 3 and sys.argv[1] == "--hablar-interno":
-        try:
-            import pyttsx3
-            motor = pyttsx3.init()
-            motor.say(sys.argv[2])
-            motor.runAndWait()
-        except Exception:
-            # El logging ya está configurado a nivel de módulo (basicConfig
-            # se ejecuta al importar, antes de llegar a este bloque), así
-            # que logger.exception es seguro aquí.
-            logger.exception("Fallo al verbalizar texto en modo --hablar-interno")
-        sys.exit(0)
-    # ANCLAJE_FIN: MODO_AUXILIAR_HABLAR_INTERNO
 
     try:
         progreso_arranque.paso("Creando la aplicación wx")
