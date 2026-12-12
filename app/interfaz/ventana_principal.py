@@ -948,7 +948,8 @@ class VentanaPrincipal(wx.Frame):
             )
             return
         try:
-            os.startfile(ruta_ayuda)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(ruta_ayuda)
         except Exception:
             try:
                 subprocess.Popen(["xdg-open", ruta_ayuda])
@@ -1025,7 +1026,8 @@ class VentanaPrincipal(wx.Frame):
         carpeta = os.path.join(RAIZ, "registros")
         os.makedirs(carpeta, exist_ok=True)
         try:
-            os.startfile(carpeta)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
         except Exception:
             try:
                 subprocess.Popen(["xdg-open", carpeta])

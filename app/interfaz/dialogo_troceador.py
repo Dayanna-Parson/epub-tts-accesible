@@ -413,11 +413,8 @@ class DialogoTroceador(wx.Dialog):
             return
         reproducir(OPEN_FOLDER)
         try:
-            if os.name == "nt":
-                os.startfile(self._carpeta_salida)
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", self._carpeta_salida])
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(self._carpeta_salida)
         except Exception as exc:
             wx.MessageBox(
                 _("No se pudo abrir la carpeta:\n{error}").format(error=exc),

@@ -1168,11 +1168,8 @@ class VentanaProyectos(wx.Frame):
                 return
 
         try:
-            if os.name == "nt":
-                os.startfile(carpeta)
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", carpeta])
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
             self._anunciar_estado(_("Abriendo carpeta: {nombre}").format(nombre=nombre))
         except Exception as e:
             logger.exception("Error al abrir la carpeta del proyecto")

@@ -2326,8 +2326,8 @@ class PanelAsistenteBiblioteca(wx.Panel):
         try:
             os.makedirs(carpeta, exist_ok=True)
             reproducir(OPEN_FOLDER)
-            if sys.platform == 'win32':
-                os.startfile(carpeta)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
         except Exception:
             logger.exception("Error al abrir la carpeta de plantillas del Asistente de Biblioteca")
             reproducir(ERROR)
