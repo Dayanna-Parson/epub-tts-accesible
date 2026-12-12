@@ -389,8 +389,8 @@ class DialogoProveedorAlternativo(wx.Dialog):
         """
         voces = []
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            voces.extend(ClienteSapi5().obtener_voces())
+            from app.servicios.cliente_voz_local import ClienteVozLocal
+            voces.extend(ClienteVozLocal().obtener_voces())
         except Exception:
             logger.exception("[DialogoProveedorAlternativo] Error al cargar voces SAPI5 de 64 bits")
         try:

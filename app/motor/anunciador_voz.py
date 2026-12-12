@@ -78,6 +78,11 @@ class AnunciadorVoz:
         gráfica — funciona igual en los dos casos.
         """
         logger.debug("[AnunciadorVoz] Verbalizando: %s", texto)
+        if sys.platform == "darwin":
+            # macOS: «say» ya es un proceso nuevo por anuncio y usa las
+            # voces del sistema; no hace falta relanzar la aplicación.
+            subprocess.run(["say", "--", texto], timeout=20, check=False)
+            return
         if getattr(sys, "frozen", False):
             comando = [sys.executable, "--hablar-interno", texto]
         else:

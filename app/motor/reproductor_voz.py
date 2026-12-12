@@ -7,7 +7,7 @@ import time
 
 logger = logging.getLogger(__name__)
 import wx
-from app.servicios.cliente_sapi5 import ClienteSapi5
+from app.servicios.cliente_voz_local import ClienteVozLocal
 from app.servicios.cliente_sapi32_bridge import ClienteSapi32Bridge
 from app.servicios.cliente_azure import ClienteAzure
 from app.servicios.cliente_eleven import ClienteEleven
@@ -29,7 +29,7 @@ class ReproductorVoz:
         self.config = self._cargar_config()
         
         # Inicialización de motores de síntesis
-        self.cliente_local    = ClienteSapi5()
+        self.cliente_local    = ClienteVozLocal()
         self.cliente_local_32 = ClienteSapi32Bridge()
         self.cliente_azure   = ClienteAzure()
         self.cliente_eleven  = ClienteEleven()

@@ -2,6 +2,7 @@
 import wx
 import os
 import re
+import sys
 import json
 import logging
 import threading
@@ -17,6 +18,8 @@ from app.motor.renombrador_biblioteca import (
 )
 from app.interfaz.dialogos import DialogoArchivoNoEncontrado, DialogoAgruparCarpetas
 from app.motor import anunciador_lector as voz
+from app.motor import progreso_arranque
+from app.interfaz.arbol_accesible import crear_arbol
 from app.motor.anunciador_voz import AnunciadorVoz
 from app.motor.reproductor_sonidos import (
     reproducir, SUCCESS, ERROR, LIST_NAV, MOVE_UP, MOVE_DOWN, CLEAR,
@@ -131,9 +134,16 @@ class PestanaBiblioteca(wx.Panel):
             target=self._crear_backup_biblioteca_en_hilo, daemon=True
         ).start()
 
-        wx.CallAfter(self._cargar_arbol_categorias)
-        wx.CallAfter(self._cargar_lista_etiquetas)
-        wx.CallAfter(self._cargar_libros)
+        wx.CallAfter(self._carga_inicial_biblioteca)
+
+    def _carga_inicial_biblioteca(self):
+        """Primera carga de las tres listas, cronometrada en el informe de arranque."""
+        with progreso_arranque.medir("Biblioteca: cargando categorías"):
+            self._cargar_arbol_categorias()
+        with progreso_arranque.medir("Biblioteca: cargando etiquetas y sagas"):
+            self._cargar_lista_etiquetas()
+        with progreso_arranque.medir("Biblioteca: cargando la lista de libros"):
+            self._cargar_libros()
 
     @staticmethod
     def _crear_backup_biblioteca_en_hilo():
@@ -187,7 +197,9 @@ class PestanaBiblioteca(wx.Panel):
 
         panel_generos = wx.Panel(self.subnotebook_izquierdo)
         sizer_generos = wx.BoxSizer(wx.VERTICAL)
-        self.arbol_categorias = wx.TreeCtrl(
+        # crear_arbol: wx.TreeCtrl en Windows; árbol nativo de Cocoa en macOS
+        # (VoiceOver no puede leer wx.TreeCtrl allí).
+        self.arbol_categorias = crear_arbol(
             panel_generos,
             style=(
                 wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE
@@ -470,7 +482,9 @@ class PestanaBiblioteca(wx.Panel):
             elif codigo == wx.WXK_F2:
                 if self._categoria_seleccionada_id() is not None:
                     self.arbol_categorias.EditLabel(self.arbol_categorias.GetSelection())
-            elif codigo == wx.WXK_DELETE:
+            elif codigo == wx.WXK_DELETE or (sys.platform == "darwin" and codigo == wx.WXK_BACK):
+                # En el teclado del Mac, «Supr» es Fn+Borrar: se acepta también
+                # Borrar a secas (siempre pide confirmación antes de eliminar).
                 self.al_eliminar_categoria(evento)
             else:
                 evento.Skip()

@@ -4,6 +4,7 @@ import os
 import json
 import logging
 import queue
+import sys
 import threading
 import wx.lib.mixins.listctrl as listmix
 
@@ -1168,11 +1169,8 @@ class VentanaProyectos(wx.Frame):
                 return
 
         try:
-            if os.name == "nt":
-                os.startfile(carpeta)
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", carpeta])
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
             self._anunciar_estado(_("Abriendo carpeta: {nombre}").format(nombre=nombre))
         except Exception as e:
             logger.exception("Error al abrir la carpeta del proyecto")
@@ -1206,7 +1204,19 @@ class VentanaProyectos(wx.Frame):
         """
         Hilo persistente con una sola instancia de pyttsx3.
         Consume mensajes de _cola_tts; None como señal de parada.
+        En macOS usa «say» (voces del sistema) en lugar de pyttsx3.
         """
+        if sys.platform == "darwin":
+            import subprocess
+            while True:
+                texto = self._cola_tts.get()
+                if texto is None:
+                    break
+                try:
+                    subprocess.run(["say", "--", texto], timeout=20, check=False)
+                except Exception:
+                    logger.exception("Error al hablar el texto de estado con «say» en la ventana de proyectos")
+            return
         try:
             import pyttsx3
             engine = pyttsx3.init()

@@ -641,8 +641,8 @@ class PestanaGrabacion(wx.Panel):
 
         # ── Voces SAPI5 locales ───────────────────────────────────────────
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for datos in ClienteSapi5().obtener_voces():
+            from app.servicios.cliente_voz_local import ClienteVozLocal
+            for datos in ClienteVozLocal().obtener_voces():
                 desc = datos["nombre"]
                 pos = self.check_voces.InsertItem(idx, desc)
                 self.check_voces.SetItem(pos, 1, "")
@@ -1529,7 +1529,8 @@ class PestanaGrabacion(wx.Panel):
             subprocess.Popen(['explorer', ruta_abs])
         except Exception:
             try:
-                os.startfile(ruta_abs)
+                from app.motor.abrir_con_sistema import abrir_con_sistema
+                abrir_con_sistema(ruta_abs)
             except Exception as e:
                 reproducir(SND_ERROR)
                 wx.MessageBox(

@@ -49,7 +49,7 @@ Nunca reescribas un archivo completo si solo hay que modificar un bloque. Entreg
 | HTTP asíncrono (preparado) | `httpx` |
 | EPUB | EbookLib + BeautifulSoup4 |
 | Sonidos del sistema | `wx.adv.Sound` + `winsound` (fallback) |
-| TTS local | SAPI5 64 bits (`cliente_sapi5.py`) + SAPI5 32 bits vía proceso puente (`cliente_sapi32_bridge.py`) |
+| TTS local | Windows: SAPI5 64 bits (`cliente_sapi5.py`) + SAPI5 32 bits vía proceso puente (`cliente_sapi32_bridge.py`). macOS: comando `say` (`cliente_voz_mac.py`). Selección por sistema en `cliente_voz_local.py` |
 | TTS nube | Azure Neural, Amazon Polly, Deepgram Aura-2, ElevenLabs |
 | Asistente de Biblioteca | Google Gemini (`cliente_gemini.py`), REST puro con `requests`, sin SDK |
 | Anuncios de interfaz para NVDA | `accessible_output3` (`anunciador_lector.py`) — habla directo al lector de pantalla activo |
@@ -78,6 +78,7 @@ app/
 │   ├── dialogo_voces_nuevas.py   # Notificación de voces nuevas
 │   ├── dialogo_novedades.py      # Novedades de versión
 │   ├── dialogo_asistente_biblioteca.py  # Chat accesible con el Asistente de Biblioteca (Gemini)
+│   ├── arbol_accesible.py        # crear_arbol(): wx.TreeCtrl en Windows, árbol nativo de Cocoa (ArbolMac) en macOS
 │   ├── dialogos.py               # Diálogos compartidos: marcadores, confirmaciones
 │   └── ui_recursos.py            # Helper para iconos con fallback a wx.ArtProvider
 ├── motor/
@@ -94,6 +95,9 @@ app/
 │   ├── gestor_backups.py         # Copias rotativas de proyectos.json y biblioteca.db, solo si cambiaron
 │   ├── anunciador_lector.py      # accessible_output3: anuncios de interfaz al lector de pantalla activo
 │   ├── anunciador_voz.py         # pyttsx3: cola de voz para ráfagas rápidas (progreso de escaneo)
+│   ├── progreso_arranque.py      # Informe en consola de cada paso del arranque, con tiempos (solo desarrollo, sin _())
+│   ├── volcado_interfaz.py       # Diagnóstico: árbol de controles a registros/volcado_interfaz.txt (EPUBTTS_VOLCADO_INTERFAZ=1)
+│   ├── abrir_con_sistema.py      # Abre archivo/carpeta con el programa del sistema (Windows, macOS, Linux); usar en vez de os.startfile
 │   ├── grabador_audio.py         # Grabación silenciosa a archivo: fragmentos y audiolibros completos
 │   ├── procesador_etiquetas.py   # Parsea {{@voz}} y fragmenta para grabación
 │   ├── reproductor_voz.py        # Cola TTS asíncrona interactiva. Orquesta todos los motores.
@@ -115,7 +119,9 @@ app/
 │   ├── cliente_eleven.py         # ElevenLabs. Multilingüe. Streaming.
 │   ├── cliente_deepgram.py       # Deepgram Aura-2. REST puro. Pay-as-you-go. Caché LRU.
 │   ├── cliente_sapi5.py          # SAPI5 64 bits. Fallback siempre disponible.
-│   ├── cliente_sapi32_bridge.py  # SAPI5 32 bits (Eloquence, RealSpeak). Proceso puente.
+│   ├── cliente_sapi32_bridge.py  # SAPI5 32 bits (Eloquence, RealSpeak). Proceso puente. Solo Windows.
+│   ├── cliente_voz_mac.py        # macOS: voz local con «say» (voces de VoiceOver). Misma interfaz que ClienteSapi5.
+│   ├── cliente_voz_local.py      # Elige ClienteSapi5 (Windows) o ClienteVozMac (macOS) como ClienteVozLocal.
 │   └── cliente_gemini.py         # Asistente de Biblioteca: listar_modelos()/enviar_mensaje(), Google Search Grounding
 └── config_rutas.py               # Rutas absolutas. cargar_claves() / guardar_claves().
 
@@ -160,10 +166,12 @@ Archivos de configuración (en `/configuraciones/`):
 
 ### Voces locales: dos proveedores
 
-- `local` → `cliente_sapi5.py` (64 bits, siempre disponible)
-- `local_32` → `cliente_sapi32_bridge.py` (32 bits vía proceso puente, requiere `bin/auxiliar_sapi32.exe`)
+- `local` → `ClienteVozLocal` de `cliente_voz_local.py`: `cliente_sapi5.py` en Windows (64 bits, siempre disponible) y `cliente_voz_mac.py` en macOS (comando `say`, ids con prefijo `macos:`).
+- `local_32` → `cliente_sapi32_bridge.py` (32 bits vía proceso puente, requiere `bin/auxiliar_sapi32.exe`). Solo Windows: en otros sistemas no arranca y sus voces no aparecen.
 
 El campo `proveedor_id` de cada voz indica cuál de los dos usa. El reproductor enruta automáticamente. Si el puente no está disponible, las voces `local_32` no aparecen en la lista.
+
+**Nunca importes `cliente_sapi5` directamente** fuera de `cliente_voz_local.py`: depende de `comtypes` (solo Windows) y rompería el arranque en macOS. Usa siempre `from app.servicios.cliente_voz_local import ClienteVozLocal`.
 
 ---
 
@@ -275,6 +283,15 @@ Es perezoso y a prueba de fallos: si la librería no está instalada o no hay ni
 
 ---
 
+## Accesibilidad en macOS (VoiceOver)
+
+La misma interfaz funciona en Windows y macOS: no hay dos versiones de la app. Las diferencias se resuelven en el mismo código con `if sys.platform == "darwin":`, sin tocar lo que ya funciona con NVDA.
+
+- **`wx.TreeCtrl` y `wx.ListCtrl` no son nativos en macOS**: wxWidgets los dibuja por su cuenta y VoiceOver no puede leerlos. En macOS hay que usar los equivalentes nativos (`wx.dataview.DataViewTreeCtrl`, `wx.dataview.DataViewListCtrl`, `wx.ListBox`, `wx.CheckListBox`). No añadas nuevos `TreeCtrl`/`ListCtrl` sin prever su alternativa para macOS.
+- **Árboles:** créalos siempre con `crear_arbol(padre, style=...)` de `app/interfaz/arbol_accesible.py`, nunca con `wx.TreeCtrl(...)`. En Windows devuelve el mismo `wx.TreeCtrl`; en macOS, `ArbolMac` (sobre `DataViewTreeCtrl`, nativo), que imita la API de `wx.TreeCtrl` y sus eventos `EVT_TREE_SEL_CHANGING`/`CHANGED`. También imita `EVT_TREE_KEY_DOWN`/`EVT_KEY_DOWN` (vía `EVT_CHAR_HOOK`), `EVT_TREE_ITEM_ACTIVATED`, `EVT_TREE_ITEM_RIGHT_CLICK`, `Unbind` y `EditLabel` + `EVT_TREE_END_LABEL_EDIT` (en macOS renombra con un diálogo de texto). En macOS, Intro activa el elemento (NSOutlineView solo activa con doble clic) y la estructura se vuelca al control nativo sola tras rellenarla (wx.CallAfter), aunque no se llame a ExpandAll/SelectItem. Ya migrados: árbol de Ajustes, categorías de Biblioteca e índice de Lectura. Pendiente: árbol de Proyectos. En macOS, «Supr» es Fn+Borrar: donde se elimine con Supr, acepta también `WXK_BACK` en macOS.
+- Para ver qué controles existen y cuáles son genéricos: `EPUBTTS_VOLCADO_INTERFAZ=1 ./INICIAR_APP.command` escribe `registros/volcado_interfaz.txt` (`app/motor/volcado_interfaz.py`).
+- Lanzador en macOS: `INICIAR_APP.command` (doble clic). Crea `.venv`, instala `requisitos.txt` cuando cambia, actualiza con `git pull --ff-only` si no hay cambios locales y abre la app. Debe conservar saltos de línea LF y permiso de ejecución.
+
 ## Accesibilidad NVDA: checklist obligatorio
 
 Antes de dar cualquier cambio de interfaz por terminado, verificar:
@@ -328,7 +345,7 @@ Los audiolibros generados desde el Creador de Audiolibros van en `Grabaciones_Ep
 
 ## Motor local previsto
 
-Se descartó **Piper TTS** como candidato a motor local de alta calidad. SAPI5 (64 y 32 bits vía puente) sigue siendo el único motor local de la app y así se queda.
+Se descartó **Piper TTS** como candidato a motor local de alta calidad. En Windows, SAPI5 (64 y 32 bits vía puente) sigue siendo el único motor local y así se queda. En macOS, el motor local es el comando `say` del sistema, sin dependencias añadidas.
 
 ---
 
