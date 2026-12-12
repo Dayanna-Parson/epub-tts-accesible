@@ -187,6 +187,74 @@ def activar_seguimiento_importaciones() -> None:
     sys.meta_path.insert(0, _VigilanteImportaciones())
 
 
+# ── Tareas diferidas (wx.CallAfter / wx.CallLater) ───────────────────────────
+# Las pestañas encolan trabajo con wx.CallAfter al crearse; todo eso se
+# ejecuta en el hilo principal después de mostrar la ventana y, mientras
+# dura, la aplicación no responde. Se cronometra cada tarea sin tener que
+# tocar cada llamada.
+
+_CALL_AFTER_ORIGINAL = None
+_CALL_LATER_ORIGINAL = None
+
+
+def _nombre_tarea(funcion) -> str:
+    modulo = getattr(funcion, "__module__", "") or ""
+    nombre = getattr(funcion, "__qualname__", None) or repr(funcion)
+    if modulo.startswith("app."):
+        modulo = modulo.rsplit(".", 1)[-1]
+    return f"{modulo}.{nombre}" if modulo else nombre
+
+
+def _envolver_tarea(funcion):
+    if not callable(funcion):
+        return funcion
+
+    def _tarea_medida(*args, **kwargs):
+        if not _activo:
+            return funcion(*args, **kwargs)
+        t0 = time.perf_counter()
+        try:
+            return funcion(*args, **kwargs)
+        finally:
+            duracion = time.perf_counter() - t0
+            if duracion >= _UMBRAL_DURACION:
+                paso(f"  Tarea en cola {_nombre_tarea(funcion)}: {_segundos(duracion)} s")
+
+    return _tarea_medida
+
+
+def vigilar_tareas_diferidas() -> None:
+    """Cronometra cada wx.CallAfter / wx.CallLater hasta finalizar()."""
+    global _CALL_AFTER_ORIGINAL, _CALL_LATER_ORIGINAL
+    if not _activo or _CALL_AFTER_ORIGINAL is not None:
+        return
+    import wx
+    _CALL_AFTER_ORIGINAL = wx.CallAfter
+    _CALL_LATER_ORIGINAL = wx.CallLater
+    original_after = _CALL_AFTER_ORIGINAL
+
+    def _call_after_medido(funcion, *args, **kwargs):
+        return original_after(_envolver_tarea(funcion), *args, **kwargs)
+
+    class _CallLaterMedido(_CALL_LATER_ORIGINAL):
+        def __init__(self, milisegundos, funcion, *args, **kwargs):
+            super().__init__(milisegundos, _envolver_tarea(funcion), *args, **kwargs)
+
+    wx.CallAfter = _call_after_medido
+    wx.CallLater = _CallLaterMedido
+
+
+def _restaurar_tareas_diferidas() -> None:
+    global _CALL_AFTER_ORIGINAL, _CALL_LATER_ORIGINAL
+    if _CALL_AFTER_ORIGINAL is None:
+        return
+    import wx
+    wx.CallAfter = _CALL_AFTER_ORIGINAL
+    wx.CallLater = _CALL_LATER_ORIGINAL
+    _CALL_AFTER_ORIGINAL = None
+    _CALL_LATER_ORIGINAL = None
+
+
 def finalizar() -> None:
     """
     Cierra el informe al terminar el arranque: retira el vigilante de
@@ -194,5 +262,6 @@ def finalizar() -> None:
     """
     global _activo
     sys.meta_path[:] = [b for b in sys.meta_path if not isinstance(b, _VigilanteImportaciones)]
+    _restaurar_tareas_diferidas()
     _activo = False
 # ANCLAJE_FIN: PROGRESO_ARRANQUE

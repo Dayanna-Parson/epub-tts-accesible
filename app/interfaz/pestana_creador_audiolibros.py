@@ -894,12 +894,15 @@ class PestanaCreadorAudiolibros(wx.Panel):
             with progreso_arranque.medir("Creador: arrancando el puente de voces de 32 bits"):
                 bridge = ClienteSapi32Bridge()
             if bridge.conectado:
-                for voz in bridge.obtener_voces():
+                with progreso_arranque.medir("Creador: pidiendo la lista de voces de 32 bits"):
+                    voces_32 = bridge.obtener_voces()
+                for voz in voces_32:
                     if voz.get("id") in favoritos:
                         entrada = dict(voz)
                         entrada.setdefault("proveedor_id", "local_32")
                         resultado.append(entrada)
-                bridge.cerrar()
+                with progreso_arranque.medir("Creador: cerrando el puente de voces de 32 bits"):
+                    bridge.cerrar()
         except Exception:
             logger.exception("[PestanaCreadorAudiolibros] Error al cargar voces locales SAPI5 de 32 bits")
 

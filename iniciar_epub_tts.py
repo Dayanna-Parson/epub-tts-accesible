@@ -300,6 +300,7 @@ class EpubTTSApp(wx.App):
 
     def OnInit(self):
         progreso_arranque.paso("Módulos cargados; construyendo la ventana principal")
+        progreso_arranque.vigilar_tareas_diferidas()
         try:
             self.frame = VentanaPrincipal(None, titulo="Epub-TTS")
             return True
