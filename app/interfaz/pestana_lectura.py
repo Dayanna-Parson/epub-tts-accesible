@@ -13,6 +13,7 @@ from app.interfaz.dialogos import DialogoMarcadores
 from app.config_rutas import ruta_config, CONFIG_DIR
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV, ERROR, PAGE_SCROLLED
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.arbol_accesible import crear_arbol
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -109,7 +110,9 @@ class PestanaLectura(wx.Panel):
         # 1. DIVISOR
         self.divisor = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3D)
         
-        self.arbol_indice = wx.TreeCtrl(self.divisor, style=wx.TR_DEFAULT_STYLE | wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_HIDE_ROOT)
+        # crear_arbol: wx.TreeCtrl en Windows; árbol nativo de Cocoa en macOS
+        # (VoiceOver no puede leer wx.TreeCtrl allí).
+        self.arbol_indice = crear_arbol(self.divisor, style=wx.TR_DEFAULT_STYLE | wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_HIDE_ROOT)
         self.arbol_indice.SetName("Índice")
         self.arbol_indice.SetHelpText(
             _("Índice del libro cargado. Usa las flechas Arriba y Abajo para navegar por los capítulos. "

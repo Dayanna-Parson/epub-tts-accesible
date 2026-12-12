@@ -166,6 +166,7 @@ class ArbolMac(dv.DataViewTreeCtrl):
         self._ocultar_raiz = bool(style & wx.TR_HIDE_ROOT)
         self._raiz = None
         self._pendiente = True           # estructura cambiada sin volcar al control
+        self._volcado_programado = False
         self._nodo_por_id = {}           # id del DataViewItem → Nodo
         self._seleccion = None
         self._expandir_todo = False
@@ -228,6 +229,18 @@ class ArbolMac(dv.DataViewTreeCtrl):
             manejador(evento)
             if not evento.GetSkipped():
                 return
+        if (
+            evento.GetKeyCode() in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER)
+            and self._manejadores_activado
+            and self._seleccion is not None
+        ):
+            # NSOutlineView no activa con Intro (solo con doble clic):
+            # se hace aquí y no se reenvía, para que no se active dos veces.
+            evento.Skip(False)
+            aviso = _EventoArbol(self, self._seleccion, NODO_INVALIDO)
+            for manejador in list(self._manejadores_activado):
+                manejador(aviso)
+            return
         if self._manejadores_tecla_arbol:
             aviso = _EventoTeclaArbol(self, self.GetSelection(), evento)
             for manejador in list(self._manejadores_tecla_arbol):
@@ -307,7 +320,7 @@ class ArbolMac(dv.DataViewTreeCtrl):
     def AddRoot(self, texto, *args, **kwargs):
         self.DeleteAllItems()
         self._raiz = Nodo(texto)
-        self._pendiente = True
+        self._marcar_pendiente()
         return self._raiz
 
     def AppendItem(self, padre, texto, *args, **kwargs):
@@ -315,7 +328,7 @@ class ArbolMac(dv.DataViewTreeCtrl):
             padre = self._raiz if self._raiz is not None else self.AddRoot("")
         nodo = Nodo(texto, padre)
         padre.hijos.append(nodo)
-        self._pendiente = True
+        self._marcar_pendiente()
         return nodo
 
     def DeleteAllItems(self):
@@ -329,6 +342,25 @@ class ArbolMac(dv.DataViewTreeCtrl):
         self._seleccion = None
         self._expandir_todo = False
         self._pendiente = True
+
+    def _marcar_pendiente(self):
+        """
+        La estructura ha cambiado. Si nadie llama después a una operación que
+        la vuelque (ExpandAll, SelectItem, Thaw...), se vuelca en cuanto el
+        bucle de eventos quede libre: así un árbol que solo se rellena (como
+        el índice de Lectura) también llega a verse.
+        """
+        self._pendiente = True
+        if not self._volcado_programado:
+            self._volcado_programado = True
+            wx.CallAfter(self._volcado_diferido)
+
+    def _volcado_diferido(self):
+        self._volcado_programado = False
+        try:
+            self._materializar()
+        except RuntimeError:
+            logger.debug("Árbol destruido antes del volcado diferido", exc_info=True)
 
     def _materializar(self):
         """Vuelca la estructura en memoria al DataViewTreeCtrl nativo."""
@@ -498,6 +530,10 @@ class ArbolMac(dv.DataViewTreeCtrl):
         self._expandir_todo = True
         self._materializar()
         self._expandir_recursivo(self._nodos_superiores())
+
+    def SetFocus(self):
+        self._materializar()
+        super().SetFocus()
 
     def Thaw(self):
         super().Thaw()
