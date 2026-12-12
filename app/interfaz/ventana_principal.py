@@ -629,7 +629,9 @@ class VentanaPrincipal(wx.Frame):
         pb = self.pestana_biblioteca
         foco = wx.Window.FindFocus()
 
-        if foco is pb.arbol_categorias:
+        # En macOS el foco puede quedar en una pieza interna del árbol nativo:
+        # se comprueba también su contenedor.
+        if foco is not None and pb.arbol_categorias in (foco, foco.GetParent()):
             pb.al_menu_contextual_arbol(None)
             return
         if foco is pb.lista_etiquetas:

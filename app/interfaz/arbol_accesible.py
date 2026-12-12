@@ -21,8 +21,16 @@ sistema está:
     GetSelection, SelectItem, EnsureVisible, Expand, Collapse, ExpandAll,
     DeleteAllItems, GetCount, Freeze/Thaw (heredados)
 
-y los eventos EVT_TREE_SEL_CHANGING (con Veto) y EVT_TREE_SEL_CHANGED, con
-evento.GetItem() y evento.GetOldItem().
+y los eventos:
+    EVT_TREE_SEL_CHANGING (con Veto) y EVT_TREE_SEL_CHANGED
+    EVT_TREE_KEY_DOWN y EVT_KEY_DOWN (vía EVT_CHAR_HOOK, que en macOS sí
+        llega con el foco en el NSOutlineView)
+    EVT_TREE_ITEM_ACTIVATED (Intro o doble clic)
+    EVT_TREE_ITEM_RIGHT_CLICK (menú contextual: VO+Mayús+M o clic derecho)
+    EVT_TREE_END_LABEL_EDIT, tras EditLabel(): en macOS se renombra con un
+        diálogo de texto en vez de editar dentro del árbol, que VoiceOver
+        sigue mucho mejor.
+y Unbind() de cualquiera de ellos.
 
 Los elementos devueltos son objetos Nodo opacos (con IsOk(), utilizables
 como claves de diccionario), igual que los wx.TreeItemId de Windows.
@@ -119,6 +127,39 @@ class _EventoArbol:
         return None
 
 
+class _EventoTeclaArbol(_EventoArbol):
+    """Equivalente a wx.TreeEvent de EVT_TREE_KEY_DOWN."""
+
+    def __init__(self, arbol, nodo, evento_tecla):
+        super().__init__(arbol, nodo, NODO_INVALIDO)
+        self._tecla = evento_tecla
+        self.saltado = False
+
+    def GetKeyCode(self):
+        return self._tecla.GetKeyCode()
+
+    def GetKeyEvent(self):
+        return self._tecla
+
+    def Skip(self, saltar=True):
+        self.saltado = saltar
+
+
+class _EventoEdicion(_EventoArbol):
+    """Equivalente a wx.TreeEvent de EVT_TREE_END_LABEL_EDIT."""
+
+    def __init__(self, arbol, nodo, etiqueta, cancelado):
+        super().__init__(arbol, nodo, NODO_INVALIDO)
+        self._etiqueta = etiqueta
+        self._cancelado = cancelado
+
+    def GetLabel(self):
+        return self._etiqueta
+
+    def IsEditCancelled(self):
+        return self._cancelado
+
+
 class ArbolMac(dv.DataViewTreeCtrl):
     def __init__(self, padre, style=0):
         super().__init__(padre, style=dv.DV_NO_HEADER | dv.DV_SINGLE)
@@ -130,19 +171,114 @@ class ArbolMac(dv.DataViewTreeCtrl):
         self._expandir_todo = False
         self._manejadores_cambiando = []
         self._manejadores_cambiado = []
+        self._manejadores_tecla = []        # EVT_KEY_DOWN (evento de tecla real)
+        self._manejadores_tecla_arbol = []  # EVT_TREE_KEY_DOWN
+        self._manejadores_activado = []
+        self._manejadores_menu = []
+        self._manejadores_fin_edicion = []
         self._ignorar_evento = False
         super().Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, self._al_cambiar_seleccion_nativa)
+        super().Bind(dv.EVT_DATAVIEW_ITEM_ACTIVATED, self._al_activar_nativo)
+        super().Bind(dv.EVT_DATAVIEW_ITEM_CONTEXT_MENU, self._al_menu_nativo)
+        super().Bind(wx.EVT_CHAR_HOOK, self._al_tecla_nativa)
 
     # ── Eventos al estilo wx.TreeCtrl ─────────────────────────────────────────
 
+    def _lista_manejadores(self, evento):
+        tabla = (
+            (wx.EVT_TREE_SEL_CHANGING, self._manejadores_cambiando),
+            (wx.EVT_TREE_SEL_CHANGED, self._manejadores_cambiado),
+            (wx.EVT_TREE_KEY_DOWN, self._manejadores_tecla_arbol),
+            (wx.EVT_KEY_DOWN, self._manejadores_tecla),
+            (wx.EVT_TREE_ITEM_ACTIVATED, self._manejadores_activado),
+            (wx.EVT_TREE_ITEM_RIGHT_CLICK, self._manejadores_menu),
+            (wx.EVT_TREE_END_LABEL_EDIT, self._manejadores_fin_edicion),
+        )
+        for tipo, lista in tabla:
+            if evento == tipo:
+                return lista
+        return None
+
     def Bind(self, evento, manejador, *args, **kwargs):
-        if evento == wx.EVT_TREE_SEL_CHANGING:
-            self._manejadores_cambiando.append(manejador)
-            return
-        if evento == wx.EVT_TREE_SEL_CHANGED:
-            self._manejadores_cambiado.append(manejador)
+        lista = self._lista_manejadores(evento)
+        if lista is not None:
+            lista.append(manejador)
             return
         super().Bind(evento, manejador, *args, **kwargs)
+
+    def Unbind(self, evento, *args, **kwargs):
+        lista = self._lista_manejadores(evento)
+        if lista is not None:
+            manejador = kwargs.get("handler", args[3] if len(args) > 3 else None)
+            if manejador is None:
+                lista.clear()
+            elif manejador in lista:
+                lista.remove(manejador)
+            return True
+        return super().Unbind(evento, *args, **kwargs)
+
+    def _al_tecla_nativa(self, evento):
+        """
+        Reparte la pulsación como haría wx.TreeCtrl: primero EVT_KEY_DOWN con
+        el evento real y, si nadie lo consume, EVT_TREE_KEY_DOWN. Lo que
+        nadie consume sigue al NSOutlineView (flechas, expandir, contraer).
+        """
+        for manejador in list(self._manejadores_tecla):
+            evento.Skip(False)
+            manejador(evento)
+            if not evento.GetSkipped():
+                return
+        if self._manejadores_tecla_arbol:
+            aviso = _EventoTeclaArbol(self, self.GetSelection(), evento)
+            for manejador in list(self._manejadores_tecla_arbol):
+                aviso.saltado = False
+                manejador(aviso)
+                if not aviso.saltado:
+                    # Consumida: que no llegue también al NSOutlineView.
+                    evento.Skip(False)
+                    return
+        evento.Skip()
+
+    def _al_activar_nativo(self, evento):
+        nodo = self._nodo_de_item(evento.GetItem())
+        if nodo is None:
+            return
+        aviso = _EventoArbol(self, nodo, NODO_INVALIDO)
+        for manejador in list(self._manejadores_activado):
+            manejador(aviso)
+
+    def _al_menu_nativo(self, evento):
+        nodo = self._nodo_de_item(evento.GetItem()) or NODO_INVALIDO
+        aviso = _EventoArbol(self, nodo, NODO_INVALIDO)
+        for manejador in list(self._manejadores_menu):
+            manejador(aviso)
+
+    def EditLabel(self, nodo):
+        """
+        Renombrar: diálogo de texto con la etiqueta actual. Al aceptar se
+        envía EVT_TREE_END_LABEL_EDIT; si nadie lo veta, el nodo toma el
+        nuevo texto, igual que tras la edición en el propio árbol en Windows.
+        """
+        if not isinstance(nodo, Nodo):
+            return
+        from app.motor.gestor_idioma import traducir as _
+        dialogo = wx.TextEntryDialog(
+            self,
+            _("Nuevo nombre para '{nombre}':").format(nombre=nodo.texto),
+            _("Renombrar"),
+            value=nodo.texto,
+        )
+        try:
+            aceptado = dialogo.ShowModal() == wx.ID_OK
+            texto = dialogo.GetValue()
+        finally:
+            dialogo.Destroy()
+        aviso = _EventoEdicion(self, nodo, texto if aceptado else "", not aceptado)
+        for manejador in list(self._manejadores_fin_edicion):
+            manejador(aviso)
+        if aceptado and aviso.IsAllowed():
+            self.SetItemText(nodo, texto)
+        self.SetFocus()
 
     def _al_cambiar_seleccion_nativa(self, evento):
         if self._ignorar_evento:
