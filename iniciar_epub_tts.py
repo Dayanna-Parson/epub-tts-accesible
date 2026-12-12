@@ -18,6 +18,27 @@ import wx
 # ── Directorio raíz del proyecto ─────────────────────────────────────────────
 _RAIZ = os.path.dirname(os.path.abspath(__file__))
 
+# ANCLAJE_INICIO: FORMATEADOR_SIN_CLAVES
+import re as _re
+
+
+class _FormateadorSinClaves(logging.Formatter):
+    """
+    Formateador de logs que tapa claves de API antes de escribir nada.
+    Una URL con ?key=... (o &api_key=..., &token=...) dentro de un error de
+    requests acababa entera en app.log. Se aplica sobre el texto final,
+    traceback incluido, así que cubre cualquier servicio, no solo Gemini.
+    """
+
+    _PATRON = _re.compile(
+        r"((?:[?&]|\b)(?:key|api_key|apikey|access_token|token)=)[^&\s'\"]+",
+        _re.IGNORECASE,
+    )
+
+    def format(self, record):
+        return self._PATRON.sub(r"\1[OCULTA]", super().format(record))
+# ANCLAJE_FIN: FORMATEADOR_SIN_CLAVES
+
 # ── Sistema de logs centralizado ─────────────────────────────────────────────
 # Los registros van a <raiz>/registros/app.log (max 2 MB × 3 copias = 6 MB).
 # En el portable, <raiz> es la carpeta junto al .exe → fácil de encontrar.
@@ -39,13 +60,13 @@ _handler_archivo = logging.handlers.RotatingFileHandler(
 )
 _handler_archivo.setLevel(logging.WARNING)   # archivo: solo WARNING / ERROR / CRITICAL
 _handler_archivo.setFormatter(
-    logging.Formatter("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
+    _FormateadorSinClaves("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
 )
 
 _handler_consola = logging.StreamHandler()
 _handler_consola.setLevel(logging.WARNING)   # consola: solo WARNING / ERROR / CRITICAL
 _handler_consola.setFormatter(
-    logging.Formatter("%(levelname)-8s  %(name)s  %(message)s")
+    _FormateadorSinClaves("%(levelname)-8s  %(name)s  %(message)s")
 )
 
 
@@ -66,7 +87,7 @@ class _HandlerErrorIndividual(logging.Handler):
         self._carpeta = carpeta
         os.makedirs(self._carpeta, exist_ok=True)
         self.setFormatter(
-            logging.Formatter("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
+            _FormateadorSinClaves("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
         )
 
     def emit(self, record):
