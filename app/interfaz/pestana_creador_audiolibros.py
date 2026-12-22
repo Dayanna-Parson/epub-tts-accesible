@@ -12,6 +12,7 @@ from app.config_rutas import ruta_config
 from app.motor import anunciador_lector as voz
 from app.motor.reproductor_sonidos import reproducir, REC_START, SUCCESS, ERROR, PROGRESS, OPEN_FOLDER, CLEAR
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.lista_accesible import crear_lista
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -275,8 +276,9 @@ class PestanaCreadorAudiolibros(wx.Panel):
         # ── Lista de capítulos (solo visible en modo "Por capítulos") ────
         box_caps = wx.StaticBox(self, label=_("Capítulos"))
         self.sz_caps = wx.StaticBoxSizer(box_caps, wx.VERTICAL)
-        self.lista_capitulos = wx.ListCtrl(
-            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES | wx.LC_VRULES
+        self.lista_capitulos = crear_lista(
+            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES | wx.LC_VRULES,
+            casillas=True,
         )
         self.lista_capitulos.InsertColumn(0, _("Nº"), width=50)
         self.lista_capitulos.InsertColumn(1, _("Título"), width=380)
