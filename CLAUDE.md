@@ -124,6 +124,7 @@ app/
 │   ├── cliente_sapi32_bridge.py  # SAPI5 32 bits (Eloquence, RealSpeak). Proceso puente. Solo Windows.
 │   ├── cliente_voz_mac.py        # macOS: voz local con «say» (voces de VoiceOver). Misma interfaz que ClienteSapi5.
 │   ├── cliente_voz_local.py      # Elige ClienteSapi5 (Windows) o ClienteVozMac (macOS) como ClienteVozLocal.
+│   ├── cliente_voicebox.py       # macOS: voces de Voicebox (servidor local 127.0.0.1:17493, API compatible con OpenAI).
 │   └── cliente_gemini.py         # Asistente de Biblioteca: listar_modelos()/enviar_mensaje(), Google Search Grounding
 └── config_rutas.py               # Rutas absolutas. cargar_claves() / guardar_claves().
 
@@ -172,6 +173,8 @@ Archivos de configuración (en `/configuraciones/`):
 - `local_32` → `cliente_sapi32_bridge.py` (32 bits vía proceso puente, requiere `bin/auxiliar_sapi32.exe`). Solo Windows: en otros sistemas no arranca y sus voces no aparecen.
 
 El campo `proveedor_id` de cada voz indica cuál de los dos usa. El reproductor enruta automáticamente. Si el puente no está disponible, las voces `local_32` no aparecen en la lista.
+
+**Voicebox (solo macOS):** proveedor `voicebox` (`cliente_voicebox.py`). Voicebox es una app aparte que corre en el propio Mac; sus voces (perfiles clonados y voces predefinidas de cada motor) se leen de `GET /v1/audio/voices` y se sintetizan con `POST /v1/audio/speech` (`model: "tts-1"`, WAV, `speed` 0,5-2,0 desde el deslizador). En macOS, `ClienteVozLocal.obtener_voces()` devuelve las voces del sistema más las de Voicebox, así que aparecen en todos los selectores de voces locales con su `proveedor_id`. Sin clave ni cuota (no pasa por `ControlCuota`), exportación en serie y en trozos de 1500 caracteres (`_grabar_voicebox` en `grabador_audio.py`). Si Voicebox no está abierto, sus voces no aparecen; si se cierra a mitad de lectura, el reproductor cae a la voz local como con cualquier fallo de red. La dirección se cambia con `EPUBTTS_VOICEBOX_URL`.
 
 **Nunca importes `cliente_sapi5` directamente** fuera de `cliente_voz_local.py`: depende de `comtypes` (solo Windows) y rompería el arranque en macOS. Usa siempre `from app.servicios.cliente_voz_local import ClienteVozLocal`.
 

@@ -36,6 +36,7 @@ class DialogoProveedorAlternativo(wx.Dialog):
         "polly":      "Amazon Polly",
         "elevenlabs": "ElevenLabs",
         "deepgram":   "Deepgram Aura-2",
+        "voicebox":   "Voicebox",
     }
 
     _PANELES_PROVEEDOR = {

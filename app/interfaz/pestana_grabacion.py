@@ -652,7 +652,8 @@ class PestanaGrabacion(wx.Panel):
                 self.check_voces.SetItem(pos, 2, "")
                 self.check_voces.SetItem(
                     pos, 3,
-                    _("Local (macOS)") if sys.platform == "darwin" else _("Local (SAPI5)"),
+                    "Voicebox" if datos.get("proveedor_id") == "voicebox"
+                    else _("Local (macOS)") if sys.platform == "darwin" else _("Local (SAPI5)"),
                 )
                 self._mapa_indices[pos] = datos
                 self.voces_disponibles.append((desc, datos))

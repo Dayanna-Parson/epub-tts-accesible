@@ -29,6 +29,7 @@ _NOMBRES_PROVEEDOR = {
     "deepgram":   "Deepgram Aura-2",
     "local":      "Local macOS" if sys.platform == "darwin" else "Local SAPI5",
     "local_32":   "Local SAPI5 (32 bits)",
+    "voicebox":   "Voicebox",
 }
 
 

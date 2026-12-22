@@ -61,7 +61,8 @@ def _max_workers_para(proveedor: str) -> int:
     Los proveedores de nube sí se benefician (la espera es de red) y siguen
     en paralelo.
     """
-    if proveedor in ("local", "local_32"):
+    if proveedor in ("local", "local_32", "voicebox"):
+        # Voicebox genera en el propio Mac: en paralelo solo se estorbarían.
         return 1
     return _MAX_WORKERS_EXPORTACION
 
@@ -113,6 +114,7 @@ _MAX_CHARS = {
     'eleven': 2400,   # ElevenLabs ~2500 por request en plan gratuito
     'polly':  2800,   # Polly: 3000 chars para text, 6000 para SSML
     'local':  50000,  # SAPI5 no tiene límite práctico
+    'voicebox': 1500, # Voicebox (macOS): trozos cortos, generados en el Mac
 }
 
 # ── Formatos de salida de alta calidad ───────────────────────────────────────
@@ -521,6 +523,8 @@ class GrabadorAudio:
             self._grabar_polly(texto, datos_voz, ruta_salida)
         elif proveedor == 'local_32':
             self._grabar_sapi5_32(texto, datos_voz, ruta_salida)
+        elif proveedor == 'voicebox':
+            self._grabar_voicebox(texto, datos_voz, ruta_salida)
         else:
             self._grabar_sapi5(texto, datos_voz, ruta_salida)
 
@@ -952,6 +956,28 @@ class GrabadorAudio:
             self._generar_wav_sapi5(texto, nombre_voz, ruta_wav)
 
         self._convertir_wav_local_a_mp3(texto, ruta_wav, ruta_salida)
+
+    # ANCLAJE_INICIO: GRABAR_VOICEBOX
+    def _grabar_voicebox(self, texto: str, datos_voz, ruta_salida: str):
+        """
+        macOS: Voicebox devuelve WAV; se normaliza a 44 100 Hz mono y se
+        exporta a MP3 320 kbps, con el volumen aplicado aquí.
+        """
+        from app.servicios.cliente_voicebox import sintetizar_wav
+        from pydub import AudioSegment
+        import io
+        import math
+
+        audio_wav = sintetizar_wav(texto, datos_voz, self._velocidad)
+        audio = AudioSegment.from_file(io.BytesIO(audio_wav), format='wav')
+        if len(audio) == 0:
+            raise Exception("Voicebox generó un audio vacío.")
+        audio = audio.set_frame_rate(44100).set_channels(1)
+        if 0 < self._volumen < 100:
+            audio = audio + 20 * math.log10(self._volumen / 100)
+        audio.export(ruta_salida, format='mp3', bitrate='320k')
+        logger.info(f"[Voicebox] MP3 320k: {os.path.basename(ruta_salida)}")
+    # ANCLAJE_FIN: GRABAR_VOICEBOX
 
     def _generar_wav_sapi5(self, texto: str, nombre_voz: str, ruta_wav: str):
         """Windows: SAPI5 escribe el WAV directamente con SpFileStream."""

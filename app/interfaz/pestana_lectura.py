@@ -325,7 +325,12 @@ class PestanaLectura(wx.Panel):
 
         for v in todas_locales:
             if mostrar_todas_locales or v.get("id") in ids_favoritos:
-                etiqueta = "[32 bits]" if v.get("proveedor_id") == "local_32" else "[Local]"
+                if v.get("proveedor_id") == "local_32":
+                    etiqueta = "[32 bits]"
+                elif v.get("proveedor_id") == "voicebox":
+                    etiqueta = "[Voicebox]"
+                else:
+                    etiqueta = "[Local]"
                 nombre_mostrar = f"{etiqueta} {v['nombre']}"
                 voces_para_combo.append((nombre_mostrar, v))
 
@@ -436,7 +441,7 @@ class PestanaLectura(wx.Panel):
             es_voz_neuronal = False
             if voz_data:
                 prov = voz_data.get('proveedor_id', 'local').lower()
-                if 'azure' in prov or 'eleven' in prov or 'polly' in prov or 'deepgram' in prov:
+                if 'azure' in prov or 'eleven' in prov or 'polly' in prov or 'deepgram' in prov or prov == 'voicebox':
                     es_voz_neuronal = True
 
             if es_voz_neuronal:

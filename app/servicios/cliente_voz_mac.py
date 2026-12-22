@@ -167,7 +167,8 @@ class ClienteVozMac:
         if objetivo.startswith(PREFIJO_ID):
             objetivo = objetivo[len(PREFIJO_ID):]
         objetivo_lower = objetivo.lower()
-        voces = self.obtener_voces()
+        # Solo las voces de «say», sin las de otros motores locales.
+        voces = ClienteVozMac.obtener_voces(self)
         for voz in voces:
             if voz["nombre"].lower() == objetivo_lower:
                 self._nombre_voz = voz["nombre"]
