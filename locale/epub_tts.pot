@@ -3149,3 +3149,30 @@ msgstr ""
 
 msgid "Dividiendo... {actual} de {total} capítulos."
 msgstr ""
+
+msgid "Voces Locales del Mac"
+msgstr ""
+
+msgid "Voces del Mac instaladas en este equipo:"
+msgstr ""
+
+msgid "Local (macOS)"
+msgstr ""
+
+msgid "Cerrar ventana"
+msgstr ""
+
+msgid "Archivo"
+msgstr ""
+
+msgid "Marcada"
+msgstr ""
+
+msgid "Todos los idiomas"
+msgstr ""
+
+msgid "Filtra las voces locales por idioma."
+msgstr ""
+
+msgid "No marcada"
+msgstr ""

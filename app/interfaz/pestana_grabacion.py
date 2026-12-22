@@ -24,6 +24,7 @@ Accesibilidad NVDA:
 import wx
 import wx.lib.mixins.listctrl as listmix
 import os
+import sys
 import json
 import threading
 import subprocess
@@ -42,6 +43,8 @@ from app.motor.reproductor_sonidos import (
     ERROR as SND_ERROR, OPEN_FOLDER, CLEAR, LIST_NAV, CLICK,
 )
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.desplegable_accesible import crear_desplegable
+from app.interfaz.lista_accesible import crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -391,7 +394,7 @@ class PestanaGrabacion(wx.Panel):
         # Columna izq: etiqueta activa
         sz_etiq = wx.BoxSizer(wx.VERTICAL)
         lbl_etiq = wx.StaticText(self, label=_("Etiquetas detectadas:"))
-        self.combo_etiquetas = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_etiquetas = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_etiquetas.SetHelpText(
             _("Etiquetas detectadas en el archivo. Selecciona la etiqueta a la que "
               "quieres asignar una voz. Al marcar una voz en la lista de la derecha "
@@ -403,7 +406,7 @@ class PestanaGrabacion(wx.Panel):
         # Columna der: voces favoritas con ListaVocesCheck + columnas
         sz_voces = wx.BoxSizer(wx.VERTICAL)
         lbl_voces = wx.StaticText(self, label=_("Asigna voces a la etiqueta seleccionada:"))
-        self.check_voces = ListaVocesCheck(self)
+        self.check_voces = crear_lista_casillas(self, ListaVocesCheck)
         self.check_voces.InsertColumn(0, _("Nombre de la voz"), width=210)
         self.check_voces.InsertColumn(1, _("Género"),           width=70)
         self.check_voces.InsertColumn(2, _("Idioma"),           width=130)
@@ -641,13 +644,17 @@ class PestanaGrabacion(wx.Panel):
 
         # ── Voces SAPI5 locales ───────────────────────────────────────────
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for datos in ClienteSapi5().obtener_voces():
+            from app.servicios.cliente_voz_local import ClienteVozLocal
+            for datos in ClienteVozLocal().obtener_voces():
                 desc = datos["nombre"]
                 pos = self.check_voces.InsertItem(idx, desc)
                 self.check_voces.SetItem(pos, 1, "")
                 self.check_voces.SetItem(pos, 2, "")
-                self.check_voces.SetItem(pos, 3, _("Local (SAPI5)"))
+                self.check_voces.SetItem(
+                    pos, 3,
+                    "Voicebox" if datos.get("proveedor_id") == "voicebox"
+                    else _("Local (macOS)") if sys.platform == "darwin" else _("Local (SAPI5)"),
+                )
                 self._mapa_indices[pos] = datos
                 self.voces_disponibles.append((desc, datos))
                 idx += 1
@@ -1529,7 +1536,8 @@ class PestanaGrabacion(wx.Panel):
             subprocess.Popen(['explorer', ruta_abs])
         except Exception:
             try:
-                os.startfile(ruta_abs)
+                from app.motor.abrir_con_sistema import abrir_con_sistema
+                abrir_con_sistema(ruta_abs)
             except Exception as e:
                 reproducir(SND_ERROR)
                 wx.MessageBox(

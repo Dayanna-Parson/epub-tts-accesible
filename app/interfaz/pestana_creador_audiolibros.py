@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import json
 import logging
 import subprocess
@@ -11,6 +12,7 @@ from app.config_rutas import ruta_config
 from app.motor import anunciador_lector as voz
 from app.motor.reproductor_sonidos import reproducir, REC_START, SUCCESS, ERROR, PROGRESS, OPEN_FOLDER, CLEAR
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.lista_accesible import crear_lista
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -25,8 +27,9 @@ _NOMBRES_PROVEEDOR = {
     "polly":      "Amazon Polly",
     "elevenlabs": "ElevenLabs",
     "deepgram":   "Deepgram Aura-2",
-    "local":      "Local SAPI5",
+    "local":      "Local macOS" if sys.platform == "darwin" else "Local SAPI5",
     "local_32":   "Local SAPI5 (32 bits)",
+    "voicebox":   "Voicebox",
 }
 
 
@@ -274,8 +277,9 @@ class PestanaCreadorAudiolibros(wx.Panel):
         # ── Lista de capítulos (solo visible en modo "Por capítulos") ────
         box_caps = wx.StaticBox(self, label=_("Capítulos"))
         self.sz_caps = wx.StaticBoxSizer(box_caps, wx.VERTICAL)
-        self.lista_capitulos = wx.ListCtrl(
-            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES | wx.LC_VRULES
+        self.lista_capitulos = crear_lista(
+            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES | wx.LC_VRULES,
+            casillas=True,
         )
         self.lista_capitulos.InsertColumn(0, _("Nº"), width=50)
         self.lista_capitulos.InsertColumn(1, _("Título"), width=380)
@@ -869,8 +873,10 @@ class PestanaCreadorAudiolibros(wx.Panel):
 
         resultado = []
 
-        from app.motor.cliente_nube_voces import GestorVoces
-        todas = GestorVoces().obtener_todas_las_voces()
+        from app.motor import progreso_arranque
+        with progreso_arranque.medir("Creador: leyendo la caché de voces de nube"):
+            from app.motor.cliente_nube_voces import GestorVoces
+            todas = GestorVoces().obtener_todas_las_voces()
         for proveedor_id, voces in todas.items():
             for voz in voces:
                 if voz.get("id") in favoritos:
@@ -879,23 +885,28 @@ class PestanaCreadorAudiolibros(wx.Panel):
                     resultado.append(entrada)
 
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for voz in ClienteSapi5().obtener_voces():
-                if voz.get("id") in favoritos:
-                    resultado.append(dict(voz))
+            with progreso_arranque.medir("Creador: buscando voces locales SAPI5"):
+                from app.servicios.cliente_voz_local import ClienteVozLocal
+                for voz in ClienteVozLocal().obtener_voces():
+                    if voz.get("id") in favoritos:
+                        resultado.append(dict(voz))
         except Exception:
             logger.exception("[PestanaCreadorAudiolibros] Error al cargar voces locales SAPI5")
 
         try:
             from app.servicios.cliente_sapi32_bridge import ClienteSapi32Bridge
-            bridge = ClienteSapi32Bridge()
+            with progreso_arranque.medir("Creador: arrancando el puente de voces de 32 bits"):
+                bridge = ClienteSapi32Bridge()
             if bridge.conectado:
-                for voz in bridge.obtener_voces():
+                with progreso_arranque.medir("Creador: pidiendo la lista de voces de 32 bits"):
+                    voces_32 = bridge.obtener_voces()
+                for voz in voces_32:
                     if voz.get("id") in favoritos:
                         entrada = dict(voz)
                         entrada.setdefault("proveedor_id", "local_32")
                         resultado.append(entrada)
-                bridge.cerrar()
+                with progreso_arranque.medir("Creador: cerrando el puente de voces de 32 bits"):
+                    bridge.cerrar()
         except Exception:
             logger.exception("[PestanaCreadorAudiolibros] Error al cargar voces locales SAPI5 de 32 bits")
 
@@ -1444,7 +1455,8 @@ class PestanaCreadorAudiolibros(wx.Panel):
             subprocess.Popen(['explorer', ruta_abs])
         except Exception:
             try:
-                os.startfile(ruta_abs)
+                from app.motor.abrir_con_sistema import abrir_con_sistema
+                abrir_con_sistema(ruta_abs)
             except Exception as e:
                 reproducir(ERROR)
                 logger.exception("[PestanaCreadorAudiolibros] No se pudo abrir la carpeta")

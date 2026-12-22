@@ -24,6 +24,7 @@ Accesibilidad:
 
 import logging
 import os
+import sys
 import threading
 
 import wx
@@ -32,6 +33,7 @@ import wx.lib.mixins.listctrl as listmix
 from app.motor.troceador_epub import TroceadorEpub
 from app.motor.reproductor_sonidos import reproducir, ERROR, OPEN_FOLDER, LIST_NAV, SUCCESS, PROGRESS, CLEAR
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.lista_accesible import ListaCasillasMac
 from app.motor.anunciador_voz import AnunciadorVoz
 from app.motor.gestor_idioma import traducir as _
 
@@ -71,6 +73,24 @@ class ListaCapitulos(wx.ListCtrl, listmix.ListCtrlAutoWidthMixin):
             if idx != -1:
                 self.ToggleItem(idx)
         event.Skip()
+
+
+def crear_lista_capitulos(padre):
+    """
+    En Windows, ListaCapitulos; en macOS, la tabla nativa con casillas
+    (VoiceOver no lee el ListCtrl genérico), con la misma columna y ayuda.
+    """
+    if sys.platform != "darwin":
+        return ListaCapitulos(padre)
+    lista = ListaCasillasMac(padre)
+    lista.InsertColumn(0, _("Capítulo"), width=500)
+    lista.SetHelpText(
+        _("Lista de capítulos del EPUB. Flechas Arriba y Abajo para navegar. "
+          "Espacio para marcar o desmarcar el capítulo enfocado. "
+          "Los capítulos marcados se exportarán como archivos TXT individuales. "
+          "El número de cada capítulo coincide con el número del archivo TXT generado.")
+    )
+    return lista
 
 
 # ── Diálogo principal ─────────────────────────────────────────────────────────
@@ -137,7 +157,7 @@ class DialogoTroceador(wx.Dialog):
         )
         sz_caps = wx.StaticBoxSizer(sb_caps, wx.VERTICAL)
 
-        self.lista_caps = ListaCapitulos(panel)
+        self.lista_caps = crear_lista_capitulos(panel)
         sz_caps.Add(self.lista_caps, 1, wx.EXPAND | wx.ALL, 4)
 
         # Botones de selección masiva + limpiar lista
@@ -413,11 +433,8 @@ class DialogoTroceador(wx.Dialog):
             return
         reproducir(OPEN_FOLDER)
         try:
-            if os.name == "nt":
-                os.startfile(self._carpeta_salida)
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", self._carpeta_salida])
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(self._carpeta_salida)
         except Exception as exc:
             wx.MessageBox(
                 _("No se pudo abrir la carpeta:\n{error}").format(error=exc),

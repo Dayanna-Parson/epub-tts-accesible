@@ -43,6 +43,7 @@ from app.motor.reproductor_sonidos import (
 )
 from app.servicios.cliente_gemini import enviar_mensaje
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _, idioma_activo
 
 logger = logging.getLogger(__name__)
@@ -91,7 +92,7 @@ class DialogoAsistenteBiblioteca(wx.Dialog):
         sizer_prompt.Add(
             wx.StaticText(self, label=_("Estilo del asistente:")), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5
         )
-        self.combo_prompt = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_prompt = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_prompt.SetHelpText(
             _("Plantilla de instrucciones que sigue el asistente en esta conversación. "
               "Para crear, editar o borrar plantillas, ve a Ajustes → Asistente de Biblioteca.")

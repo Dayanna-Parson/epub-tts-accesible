@@ -7,12 +7,13 @@ import time
 
 logger = logging.getLogger(__name__)
 import wx
-from app.servicios.cliente_sapi5 import ClienteSapi5
+from app.servicios.cliente_voz_local import ClienteVozLocal
 from app.servicios.cliente_sapi32_bridge import ClienteSapi32Bridge
 from app.servicios.cliente_azure import ClienteAzure
 from app.servicios.cliente_eleven import ClienteEleven
 from app.servicios.cliente_polly import ClientePolly
 from app.servicios.cliente_deepgram import ClienteDeepgram
+from app.servicios.cliente_voicebox import ClienteVoicebox
 from app.motor.control_cuota import ControlCuota
 from app.motor.reproductor_sonidos import reproducir, ERROR as SND_ERROR
 from app.config_rutas import ruta_config
@@ -29,12 +30,14 @@ class ReproductorVoz:
         self.config = self._cargar_config()
         
         # Inicialización de motores de síntesis
-        self.cliente_local    = ClienteSapi5()
+        self.cliente_local    = ClienteVozLocal()
         self.cliente_local_32 = ClienteSapi32Bridge()
         self.cliente_azure   = ClienteAzure()
         self.cliente_eleven  = ClienteEleven()
         self.cliente_polly   = ClientePolly()
         self.cliente_deepgram = ClienteDeepgram()
+        # Voicebox (solo macOS): servidor local, sin clave ni cuota.
+        self.cliente_voicebox = ClienteVoicebox()
         
         # Estado inicial del sistema
         self.motor_activo = self.cliente_local
@@ -105,6 +108,9 @@ class ReproductorVoz:
         elif "deepgram" in proveedor:
             self.motor_activo = self.cliente_deepgram
             self.tipo_motor_actual = "deepgram"
+        elif proveedor == "voicebox":
+            self.motor_activo = self.cliente_voicebox
+            self.tipo_motor_actual = "voicebox"
         else:
 
             # ANCLAJE_INICIO: CONFIGURACION_VOZ_ACTIVA
@@ -234,7 +240,8 @@ class ReproductorVoz:
         self._detenido_intencionalmente = False
 
         # Para voces neuronales, verificar cuota y seleccionar motor disponible
-        if self.tipo_motor_actual not in ("local", "local_32"):
+        # Voicebox es local y gratuito: no pasa por el control de cuota.
+        if self.tipo_motor_actual not in ("local", "local_32", "voicebox"):
             self._elegir_motor_con_cuota(texto)
 
         # Incrementar generación: los hilos de síntesis anteriores quedan invalidados
@@ -442,6 +449,8 @@ class ReproductorVoz:
         except Exception: logger.debug("[ReproductorVoz] No se pudo detener el motor de Amazon Polly (probablemente no estaba activo).")
         try: self.cliente_deepgram.detener()
         except Exception: logger.debug("[ReproductorVoz] No se pudo detener el motor de Deepgram (probablemente no estaba activo).")
+        try: self.cliente_voicebox.detener()
+        except Exception: logger.debug("[ReproductorVoz] No se pudo detener el motor de Voicebox (probablemente no estaba activo).")
         self.estado = "detenido"
 
     def pausar(self): 

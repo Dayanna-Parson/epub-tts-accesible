@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 
 import wx
@@ -45,6 +46,7 @@ class ClienteSapi32Bridge:
         # podía leer el resultado de la petición del otro.
         self._lock_pendientes = threading.Lock()
         self._pendientes = {}
+        self._avisado_sin_id = False
         self._contador_ids = itertools.count(1)
         self._inicializar()
 
@@ -69,6 +71,31 @@ class ClienteSapi32Bridge:
             entrada["resultado"] = resultado
             entrada["evento"].set()
 
+    # ANCLAJE_INICIO: COMPATIBILIDAD_AUXILIAR_SIN_ID
+    def _resolver_pendiente_sin_id(self, evento, resultado):
+        """
+        Un auxiliar_sapi32.exe compilado antes de añadir el id de correlación
+        responde sin «id». Descartar esas respuestas dejaba cada petición
+        síncrona esperando su timeout completo (10 s por listar_voces, varias
+        veces en cada arranque). Se entregan a la petición pendiente más
+        antigua, como hacía el protocolo anterior: las peticiones síncronas
+        se hacen de una en una, así que es la que corresponde.
+        """
+        if not self._avisado_sin_id:
+            self._avisado_sin_id = True
+            logger.warning(
+                "[SAPI32] auxiliar_sapi32.exe responde sin id de correlación: es una "
+                "compilación antigua. Funciona, pero conviene recompilarlo desde "
+                "auxiliar_sapi32.py."
+            )
+        with self._lock_pendientes:
+            if not self._pendientes:
+                logger.debug("[SAPI32] Evento '%s' sin id y sin peticiones pendientes.", evento)
+                return
+            id_mas_antiguo = next(iter(self._pendientes))
+        self._resolver_pendiente(id_mas_antiguo, resultado)
+    # ANCLAJE_FIN: COMPATIBILIDAD_AUXILIAR_SIN_ID
+
     def _esperar_pendiente(self, id_peticion, timeout):
         """Espera la respuesta de una petición síncrona y libera su entrada."""
         with self._lock_pendientes:
@@ -83,6 +110,9 @@ class ClienteSapi32Bridge:
     # ── Inicialización ────────────────────────────────────────────────────────
 
     def _inicializar(self):
+        if sys.platform != "win32":
+            # Las voces SAPI5 de 32 bits solo existen en Windows.
+            return
         if not os.path.isfile(_RUTA_AUXILIAR):
             logger.warning(
                 "[SAPI32] auxiliar_sapi32.exe no encontrado en %s", _RUTA_AUXILIAR
@@ -154,9 +184,7 @@ class ClienteSapi32Bridge:
                 if id_peticion is not None:
                     self._resolver_pendiente(id_peticion, datos)
                 else:
-                    logger.debug(
-                        "[SAPI32] Evento '%s' sin id de correlación, se descarta.", evento
-                    )
+                    self._resolver_pendiente_sin_id(evento, datos)
 
             elif evento == "error":
                 logger.warning("[SAPI32] Error del auxiliar: %s", datos.get("msg"))

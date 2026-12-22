@@ -4,6 +4,7 @@ import os
 import json
 import logging
 import queue
+import sys
 import threading
 import wx.lib.mixins.listctrl as listmix
 
@@ -12,6 +13,8 @@ from app.motor.reproductor_sonidos import (
     reproducir, LIST_NAV, MOVE_UP, MOVE_DOWN, OPEN_FOLDER, CLEAR, CLICK, ERROR, SUCCESS,
 )
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.arbol_accesible import crear_arbol
+from app.interfaz.lista_accesible import crear_lista, ListaCasillasMac
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -52,6 +55,20 @@ class ListaCategorias(wx.ListCtrl, listmix.ListCtrlAutoWidthMixin):
             if idx != -1:
                 self.ToggleItem(idx)
         event.Skip()
+
+
+def crear_lista_categorias(padre):
+    """
+    En Windows, ListaCategorias; en macOS, la tabla nativa con casillas
+    (VoiceOver no lee el ListCtrl genérico), con la misma columna y filas.
+    """
+    if sys.platform != "darwin":
+        return ListaCategorias(padre)
+    lista = ListaCasillasMac(padre)
+    lista.InsertColumn(0, _("Categoría"))
+    for cat in TIPOS_PROYECTO:
+        lista.InsertItem(lista.GetItemCount(), cat)
+    return lista
 # ANCLAJE_FIN: LISTA_CATEGORIAS
 
 
@@ -120,7 +137,7 @@ class VentanaProyectos(wx.Frame):
         # ── Panel izquierdo: árbol de proyectos ──────────────────────────
         sz_arbol = wx.BoxSizer(wx.VERTICAL)
         lbl_arbol = wx.StaticText(panel_raiz, label=_("Proyectos:"))
-        self.arbol = wx.TreeCtrl(
+        self.arbol = crear_arbol(
             panel_raiz,
             style=(
                 wx.TR_HAS_BUTTONS
@@ -156,7 +173,7 @@ class VentanaProyectos(wx.Frame):
             panel_raiz,
             label=_("Categorías del proyecto:"),
         )
-        self.lista_cats = ListaCategorias(panel_raiz)
+        self.lista_cats = crear_lista_categorias(panel_raiz)
         self.lista_cats.SetMinSize((-1, 170))
         self.lista_cats.SetHelpText(
             _("Categorías del proyecto. Flechas para navegar, Espacio para marcar o desmarcar. "
@@ -164,7 +181,7 @@ class VentanaProyectos(wx.Frame):
         )
 
         lbl_archivos = wx.StaticText(panel_raiz, label=_("Archivos TXT asociados:"))
-        self.lista_archivos = wx.ListCtrl(
+        self.lista_archivos = crear_lista(
             panel_raiz,
             style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES,
         )
@@ -191,7 +208,7 @@ class VentanaProyectos(wx.Frame):
         sz_btn_archivos.Add(self.btn_quitar_txt, 0)
 
         lbl_voces = wx.StaticText(panel_raiz, label=_("Voces asignadas:"))
-        self.lista_voces = wx.ListCtrl(
+        self.lista_voces = crear_lista(
             panel_raiz,
             style=wx.LC_REPORT | wx.LC_SINGLE_SEL | wx.LC_HRULES,
         )
@@ -519,7 +536,7 @@ class VentanaProyectos(wx.Frame):
             nodo = self.arbol.GetSelection()
             if nodo and nodo.IsOk():
                 self.arbol.EditLabel(nodo)
-        elif keycode == wx.WXK_DELETE:
+        elif keycode == wx.WXK_DELETE or (sys.platform == "darwin" and keycode == wx.WXK_BACK):
             self._al_eliminar(None)
         else:
             evento.Skip()
@@ -892,7 +909,7 @@ class VentanaProyectos(wx.Frame):
                 _("Sin selección"), wx.OK | wx.ICON_WARNING
             )
             return
-        ruta = self.lista_archivos.GetItem(idx, 1).GetText()
+        ruta = self.lista_archivos.GetItemText(idx, 1)
         self._gestor.desasociar_archivo(ruta)
         reproducir(CLEAR)
         proyecto_actualizado = self._gestor.obtener_proyecto(proyecto["id"])
@@ -1168,11 +1185,8 @@ class VentanaProyectos(wx.Frame):
                 return
 
         try:
-            if os.name == "nt":
-                os.startfile(carpeta)
-            else:
-                import subprocess
-                subprocess.Popen(["xdg-open", carpeta])
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
             self._anunciar_estado(_("Abriendo carpeta: {nombre}").format(nombre=nombre))
         except Exception as e:
             logger.exception("Error al abrir la carpeta del proyecto")
@@ -1206,7 +1220,19 @@ class VentanaProyectos(wx.Frame):
         """
         Hilo persistente con una sola instancia de pyttsx3.
         Consume mensajes de _cola_tts; None como señal de parada.
+        En macOS usa «say» (voces del sistema) en lugar de pyttsx3.
         """
+        if sys.platform == "darwin":
+            import subprocess
+            while True:
+                texto = self._cola_tts.get()
+                if texto is None:
+                    break
+                try:
+                    subprocess.run(["say", "--", texto], timeout=20, check=False)
+                except Exception:
+                    logger.exception("Error al hablar el texto de estado con «say» en la ventana de proyectos")
+            return
         try:
             import pyttsx3
             engine = pyttsx3.init()

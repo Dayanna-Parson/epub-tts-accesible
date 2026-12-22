@@ -3,6 +3,7 @@ import wx
 import os
 import json
 import logging
+import sys
 
 logger = logging.getLogger(__name__)
 from app.interfaz.pestana_biblioteca import PestanaBiblioteca
@@ -15,6 +16,7 @@ from app.config_rutas import ruta_config, RAIZ_RECURSOS
 from app.motor.reproductor_sonidos import reproducir, APP_READY, CLICK, SUCCESS, ERROR
 from app.motor.gestor_idioma import traducir as _
 from app.motor import anunciador_lector as voz
+from app.motor import progreso_arranque
 # ANCLAJE_FIN: DEPENDENCIAS_PRINCIPALES
 
 # URL del repositorio (actualizar si cambia la ubicación del proyecto)
@@ -88,22 +90,27 @@ class VentanaPrincipal(wx.Frame):
         self.notebook = wx.Notebook(self)
 
         # Pestaña 1: Biblioteca
+        progreso_arranque.paso("Creando la pestaña Biblioteca")
         self.pestana_biblioteca = PestanaBiblioteca(self.notebook)
         self.notebook.AddPage(self.pestana_biblioteca, _("Biblioteca"))
 
         # Pestaña 2: Lectura
+        progreso_arranque.paso("Creando la pestaña Modo Lectura")
         self.pestana_lectura = PestanaLectura(self.notebook)
         self.notebook.AddPage(self.pestana_lectura, _("Modo Lectura"))
 
         # Pestaña 3: Creador de Audiolibros
+        progreso_arranque.paso("Creando la pestaña Creador de Audiolibros")
         self.pestana_creador = PestanaCreadorAudiolibros(self.notebook)
         self.notebook.AddPage(self.pestana_creador, _("Creador de Audiolibros"))
 
         # Pestaña 4: Grabación multivoz
+        progreso_arranque.paso("Creando la pestaña Creación de fragmentos")
         self.pestana_grabacion = PestanaGrabacion(self.notebook)
         self.notebook.AddPage(self.pestana_grabacion, _("Creación de fragmentos"))
 
         # Pestaña 5: Ajustes
+        progreso_arranque.paso("Creando la pestaña Ajustes")
         self.pestana_ajustes = PestanaAjustes(self.notebook)
         self.notebook.AddPage(self.pestana_ajustes, _("Ajustes"))
 
@@ -113,6 +120,26 @@ class VentanaPrincipal(wx.Frame):
 
         # Eventos
         self.Bind(wx.EVT_CLOSE, self.al_cerrar)
+
+        # ANCLAJE_INICIO: BARRA_MENU_MAC
+        # En macOS, Comando+W y Comando+Q solo funcionan si están en la barra
+        # de menús del sistema. wx.ID_EXIT pasa solo al menú de la aplicación.
+        # En Windows no hay barra de menús: todo sigue en los menús contextuales.
+        if sys.platform == "darwin":
+            barra_menu = wx.MenuBar()
+            menu_archivo = wx.Menu()
+            item_cerrar = menu_archivo.Append(wx.ID_CLOSE, _("Cerrar ventana") + "\tCtrl+W")
+            item_salir = menu_archivo.Append(wx.ID_EXIT, _("Salir") + "\tCtrl+Q")
+            barra_menu.Append(menu_archivo, _("Archivo"))
+            self.SetMenuBar(barra_menu)
+            self.Bind(wx.EVT_MENU, self.al_salir, item_cerrar)
+            self.Bind(wx.EVT_MENU, self.al_salir, item_salir)
+            # VO+Mayús+M (abrir menú contextual en VoiceOver) llega como
+            # EVT_CONTEXT_MENU: abre el mismo menú que la tecla Aplicaciones
+            # en Windows. Los controles con menú propio lo gestionan antes.
+            self.Bind(wx.EVT_CONTEXT_MENU, lambda evento: self._mostrar_menu_contextual_seguro())
+        # ANCLAJE_FIN: BARRA_MENU_MAC
+
         self.notebook.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self.al_cambiar_pestana)
 
         # Bucle de tabulación accesible a nivel de ventana.
@@ -124,6 +151,7 @@ class VentanaPrincipal(wx.Frame):
         self._ventana_proyectos = None
 
         # Historial de recientes — ruta absoluta para evitar fallos de permisos según CWD
+        progreso_arranque.paso("Pestañas creadas; cargando historial de recientes")
         self.archivos_recientes = []
         self.ruta_recientes = ruta_config("historial_epub.json")
         self.cargar_historial_recientes()
@@ -134,13 +162,16 @@ class VentanaPrincipal(wx.Frame):
 
         # Aplicar AcceleratorTable al Frame para que los atajos funcionen
         # incluso cuando el foco está dentro del RichTextCtrl de lectura
+        progreso_arranque.paso("Configurando atajos de teclado")
         self._ids_atajos_global = {}
         self._configurar_aceleradores_globales()
 
         # Restaurar sesión anterior antes de mostrar la ventana
+        progreso_arranque.paso("Restaurando la sesión anterior")
         self._ruta_config_general = ruta_config("ajustes.json")
         self._restaurar_sesion()
 
+        progreso_arranque.paso("Mostrando la ventana")
         self.Show()
 
         # Verificación automática de voces nuevas (una vez al día, hilo de fondo)
@@ -158,8 +189,26 @@ class VentanaPrincipal(wx.Frame):
 
         # Sonido "aplicación lista" — 200 ms de margen para que NVDA
         # empiece a leer la ventana antes de sonar (sin ser tardío).
-        wx.CallLater(200, reproducir, APP_READY)
+        wx.CallLater(200, self._al_aplicacion_lista)
     # ANCLAJE_FIN: CONSTRUCCION_INTERFAZ_PRINCIPAL
+
+    # ANCLAJE_INICIO: APLICACION_LISTA
+    def _al_aplicacion_lista(self):
+        """Suena «aplicación lista» y cierra el informe de arranque en consola."""
+        reproducir(APP_READY)
+        progreso_arranque.paso("Aplicación lista. Arranque completo.")
+        progreso_arranque.finalizar()
+
+        # Diagnóstico de accesibilidad bajo demanda (EPUBTTS_VOLCADO_INTERFAZ=1).
+        from app.motor import volcado_interfaz
+        if volcado_interfaz.activado():
+            try:
+                from app.config_rutas import RAIZ
+                ruta = volcado_interfaz.volcar(os.path.join(RAIZ, "registros"))
+                print(f"Volcado de interfaz escrito en: {ruta}", flush=True)
+            except Exception:
+                logger.exception("No se pudo escribir el volcado de interfaz")
+    # ANCLAJE_FIN: APLICACION_LISTA
 
     # ANCLAJE_INICIO: CONFIGURACION_MENUS
     # (La barra de menú clásica fue eliminada en Prompt 8.
@@ -389,6 +438,10 @@ class VentanaPrincipal(wx.Frame):
 
         self._guardar_sesion()
         self.Destroy()
+        if sys.platform == "darwin":
+            # En macOS la aplicación no termina sola al cerrar la ventana
+            # principal si queda alguna ventana oculta: se cierra aquí.
+            wx.CallAfter(wx.GetApp().ExitMainLoop)
     # ANCLAJE_FIN: EVENTOS_GLOBALES
 
     # ANCLAJE_INICIO: MEMORIA_SESION
@@ -601,13 +654,15 @@ class VentanaPrincipal(wx.Frame):
         pb = self.pestana_biblioteca
         foco = wx.Window.FindFocus()
 
-        if foco is pb.arbol_categorias:
+        # En macOS el foco puede quedar en una pieza interna del árbol nativo:
+        # se comprueba también su contenedor.
+        if foco is not None and pb.arbol_categorias in (foco, foco.GetParent()):
             pb.al_menu_contextual_arbol(None)
             return
         if foco is pb.lista_etiquetas:
             pb.al_menu_contextual_etiquetas(None)
             return
-        if foco is pb.lista_libros:
+        if foco is not None and pb.lista_libros in (foco, foco.GetParent()):
             pb.al_menu_contextual(None)
             return
 
@@ -930,7 +985,8 @@ class VentanaPrincipal(wx.Frame):
             )
             return
         try:
-            os.startfile(ruta_ayuda)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(ruta_ayuda)
         except Exception:
             try:
                 subprocess.Popen(["xdg-open", ruta_ayuda])
@@ -1007,7 +1063,8 @@ class VentanaPrincipal(wx.Frame):
         carpeta = os.path.join(RAIZ, "registros")
         os.makedirs(carpeta, exist_ok=True)
         try:
-            os.startfile(carpeta)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
         except Exception:
             try:
                 subprocess.Popen(["xdg-open", carpeta])
@@ -1212,6 +1269,7 @@ class VentanaPrincipal(wx.Frame):
         Solo se ejecuta si han pasado más de 24 horas desde la última comprobación.
         Corre en hilo de fondo para no bloquear la UI al arrancar.
         """
+        progreso_arranque.paso("Comprobando si toca buscar voces nuevas (en segundo plano)")
         from app.motor.verificador_voces_nuevas import VerificadorVocesNuevas
         verificador = VerificadorVocesNuevas()
         if not verificador.puede_verificar():

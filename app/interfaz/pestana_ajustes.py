@@ -17,10 +17,22 @@ from app.motor.reproductor_sonidos import (
 )
 from app.interfaz.selector_voz_compartido import ListaVocesCheck, PanelProveedorIA
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.arbol_accesible import crear_arbol
 from app.servicios.cliente_gemini import TEMPERATURA_DEFECTO as TEMPERATURA_DEFECTO_GEMINI
+from app.interfaz.desplegable_accesible import crear_desplegable
+from app.interfaz.lista_accesible import crear_lista, crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
+
+
+# ANCLAJE_INICIO: NOMBRE_VOCES_LOCALES
+def _nombre_voces_locales():
+    """Nombre del apartado de voces locales: SAPI5 en Windows, voces del Mac en macOS."""
+    if sys.platform == "darwin":
+        return _("Voces Locales del Mac")
+    return _("Voces Locales SAPI5")
+# ANCLAJE_FIN: NOMBRE_VOCES_LOCALES
 
 
 # ListaVocesCheck se mudó a app/interfaz/selector_voz_compartido.py (bloque
@@ -108,7 +120,7 @@ class PanelGeneral(wx.ScrolledWindow):
             ),
             0, wx.ALL, 2,
         )
-        self.combo_idioma_libro = wx.ComboBox(
+        self.combo_idioma_libro = crear_desplegable(
             self,
             choices=[_("Español (ES)"), _("Español (LAT)"), _("Inglés"), _("Detectar auto")],
             style=wx.CB_READONLY,
@@ -140,7 +152,7 @@ class PanelGeneral(wx.ScrolledWindow):
             0, wx.ALL, 2,
         )
         self._nombres_idioma_ui = {"es": _("Español"), "en": _("English")}
-        self.combo_idioma_ui = wx.ComboBox(
+        self.combo_idioma_ui = crear_desplegable(
             self,
             choices=[self._nombres_idioma_ui.get(c, c) for c in IDIOMAS_DISPONIBLES],
             style=wx.CB_READONLY,
@@ -250,7 +262,7 @@ class PanelGeneral(wx.ScrolledWindow):
             wx.StaticText(self, label=_("Sistema de visualización de velocidad:")),
             0, wx.ALL, 2,
         )
-        self.combo_escala_vel = wx.ComboBox(
+        self.combo_escala_vel = crear_desplegable(
             self,
             choices=[_("Porcentaje (0 – 100)"), _("Multiplicador por puntos (0.2× – 1.8×)")],
             style=wx.CB_READONLY,
@@ -1008,7 +1020,7 @@ class PanelClaves(wx.ScrolledWindow):
         )
         sz_ge.Add(self.txt_ge_key, 0, wx.EXPAND | wx.ALL, 5)
         sz_ge.Add(wx.StaticText(self, label=_("Modelo a usar:")), 0, wx.ALL, 2)
-        self.combo_ge_modelo = wx.ComboBox(self, style=wx.CB_READONLY, choices=[_("Automático")])
+        self.combo_ge_modelo = crear_desplegable(self, style=wx.CB_READONLY, choices=[_("Automático")])
         self.combo_ge_modelo.SetHelpText(
             _("Automático elige el modelo según la consulta: Flash para preguntas rápidas "
               "y Pro para análisis profundos. La lista se completa con los modelos reales "
@@ -1253,7 +1265,7 @@ class PanelAzure(PanelProveedorIA):
         # literalmente en _obtener_filtros_extra() — no se envuelven en _()
         # para no romper esa comparación (ver corrección del combo de
         # modelo Gemini: nunca comparar lógica contra texto ya traducido).
-        self.combo_caracteristica = wx.ComboBox(
+        self.combo_caracteristica = crear_desplegable(
             self,
             style=wx.CB_READONLY,
             choices=["Todas"] + list(self._CARACTERISTICAS_ETIQUETA.keys()),
@@ -1333,7 +1345,7 @@ class PanelPolly(PanelProveedorIA):
         # "Todos" y las claves de _MOTORES_ETIQUETA se comparan literalmente
         # en _obtener_filtros_extra() — sin envolver, mismo motivo que en
         # PanelAzure._construir_controles_extra().
-        self.combo_motor = wx.ComboBox(
+        self.combo_motor = crear_desplegable(
             self,
             style=wx.CB_READONLY,
             choices=["Todos"] + list(self._MOTORES_ETIQUETA.keys()),
@@ -1393,9 +1405,26 @@ class PanelSapi5(wx.Panel):
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         sizer.Add(
-            wx.StaticText(self, label=_("Voces SAPI5 instaladas en este equipo:")),
+            wx.StaticText(self, label=(
+                _("Voces del Mac instaladas en este equipo:") if sys.platform == "darwin"
+                else _("Voces SAPI5 instaladas en este equipo:")
+            )),
             0, wx.ALL, 8,
         )
+
+        # Filtro por idioma: en macOS hay cientos de voces de muchos idiomas.
+        hbox_idioma = wx.BoxSizer(wx.HORIZONTAL)
+        hbox_idioma.Add(
+            wx.StaticText(self, label=_("Idioma:")),
+            0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6,
+        )
+        self.combo_idioma = crear_desplegable(self, choices=[_("Todos los idiomas")])
+        self.combo_idioma.SetSelection(0)
+        self.combo_idioma.SetHelpText(_("Filtra las voces locales por idioma."))
+        self.combo_idioma.Bind(wx.EVT_COMBOBOX, self._al_filtrar)
+        self._codigos_idioma = [""]
+        hbox_idioma.Add(self.combo_idioma, 1)
+        sizer.Add(hbox_idioma, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         self.chk_solo_favs = wx.CheckBox(self, label=_("Solo favoritas"))
         self.chk_solo_favs.SetHelpText(
@@ -1405,7 +1434,7 @@ class PanelSapi5(wx.Panel):
         self.chk_solo_favs.Bind(wx.EVT_CHECKBOX, self._al_filtrar)
         sizer.Add(self.chk_solo_favs, 0, wx.LEFT | wx.BOTTOM, 8)
 
-        self.lista_voces = ListaVocesCheck(self)
+        self.lista_voces = crear_lista_casillas(self, ListaVocesCheck)
         self.lista_voces.InsertColumn(0, _("Nombre"), width=320)
         self.lista_voces.InsertColumn(1, _("Idioma"), width=200)
         self.lista_voces.SetHelpText(
@@ -1434,17 +1463,32 @@ class PanelSapi5(wx.Panel):
         self.SetAcceleratorTable(wx.AcceleratorTable([(wx.ACCEL_ALT, ord('P'), id_play)]))
 
         self.SetSizer(sizer)
-        self.primer_control = self.chk_solo_favs
+        self.primer_control = self.combo_idioma
 
     @property
     def ultimo_control(self):
         return self.btn_escuchar
 
+    def _rellenar_idiomas(self):
+        """Carga en el filtro los idiomas presentes, conservando el elegido si sigue existiendo."""
+        from app.interfaz.selector_voz_compartido import PanelProveedorIA
+        codigo_actual = self._codigos_idioma[max(0, self.combo_idioma.GetSelection())]
+        codigos = sorted({v.get("idioma", "") for v in self.voces_todas if v.get("idioma")})
+        self._codigos_idioma = [""] + codigos
+        nombres = [_("Todos los idiomas")]
+        for codigo in codigos:
+            legible = PanelProveedorIA._LOCALES_ES.get(codigo.replace("_", "-"))
+            nombres.append("{legible} ({codigo})".format(legible=legible, codigo=codigo) if legible else codigo)
+        self.combo_idioma.Set(nombres)
+        self.combo_idioma.SetSelection(
+            self._codigos_idioma.index(codigo_actual) if codigo_actual in self._codigos_idioma else 0
+        )
+
     def cargar_datos(self):
         self.voces_todas = []
         try:
-            from app.servicios.cliente_sapi5 import ClienteSapi5
-            for v in ClienteSapi5().obtener_voces():
+            from app.servicios.cliente_voz_local import ClienteVozLocal
+            for v in ClienteVozLocal().obtener_voces():
                 v["es_nueva"] = False
                 self.voces_todas.append(v)
         except Exception:
@@ -1462,6 +1506,7 @@ class PanelSapi5(wx.Panel):
                 bridge.cerrar()
         except Exception:
             logger.exception("Error al cargar voces SAPI5 de 32 bits")
+        self._rellenar_idiomas()
         self._filtrar_y_mostrar()
 
     def _al_filtrar(self, evento):
@@ -1472,11 +1517,14 @@ class PanelSapi5(wx.Panel):
         self.lista_voces.DeleteAllItems()
         self.mapa_indices = {}
         solo_favs = self.chk_solo_favs.IsChecked()
+        idioma_elegido = self._codigos_idioma[max(0, self.combo_idioma.GetSelection())]
         idx = 0
         for voz in self.voces_todas:
             id_voz = voz.get("id", "")
             es_favorita = id_voz in self.favoritos
             if solo_favs and not es_favorita:
+                continue
+            if idioma_elegido and voz.get("idioma", "") != idioma_elegido:
                 continue
             pos = self.lista_voces.InsertItem(idx, voz.get("nombre", ""))
             self.lista_voces.SetItem(pos, 1, voz.get("idioma", ""))
@@ -1622,7 +1670,7 @@ class PanelDiccionario(wx.Panel):
             0, wx.ALL, 8,
         )
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Palabra original"), width=200)
         self.lista.InsertColumn(1, _("Pronunciación fonética"), width=320)
         self.lista.SetHelpText(
@@ -1922,7 +1970,7 @@ class PanelAtajos(wx.Panel):
             "La tecla predeterminada aparece entre paréntesis junto al nombre."
         )), 0, wx.ALL, 10)
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Acción (tecla predeterminada entre paréntesis)"), width=340)
         self.lista.InsertColumn(1, _("Tecla asignada actualmente"), width=200)
         self.lista.SetHelpText(
@@ -2111,7 +2159,7 @@ class PanelSonidos(wx.Panel):
 
         sizer.Add(wx.StaticText(self, label=_("Probar un efecto:")), 0, wx.LEFT, 8)
         self._ids_sonidos = list(SONIDOS_DISPONIBLES.keys())
-        self.combo_sonidos = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_sonidos = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_sonidos.Set([SONIDOS_DISPONIBLES[i] for i in self._ids_sonidos])
         self.combo_sonidos.SetSelection(0)
         self.combo_sonidos.Bind(wx.EVT_COMBOBOX, self.al_cambiar_sonido_seleccionado)
@@ -2213,7 +2261,7 @@ class PanelAsistenteBiblioteca(wx.Panel):
         )
 
         sizer.Add(wx.StaticText(self, label=_("Plantilla:")), 0, wx.LEFT, 8)
-        self.combo_plantillas = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_plantillas = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_plantillas.Bind(wx.EVT_COMBOBOX, self.al_seleccionar_plantilla)
         sizer.Add(self.combo_plantillas, 0, wx.EXPAND | wx.ALL, 8)
 
@@ -2326,8 +2374,8 @@ class PanelAsistenteBiblioteca(wx.Panel):
         try:
             os.makedirs(carpeta, exist_ok=True)
             reproducir(OPEN_FOLDER)
-            if sys.platform == 'win32':
-                os.startfile(carpeta)
+            from app.motor.abrir_con_sistema import abrir_con_sistema
+            abrir_con_sistema(carpeta)
         except Exception:
             logger.exception("Error al abrir la carpeta de plantillas del Asistente de Biblioteca")
             reproducir(ERROR)
@@ -2360,7 +2408,7 @@ class _DialogoPerfil(wx.Dialog):
         sizer.Add(self.txt_nombre, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 10)
 
         sizer.Add(wx.StaticText(self, label=_("Voz:")), 0, wx.LEFT | wx.TOP, 10)
-        self.combo_voz = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_voz = crear_desplegable(self, style=wx.CB_READONLY)
         self._datos_voz = []
         nombres_voz = []
         if pestana_lectura is not None and hasattr(pestana_lectura, 'combo_voz'):
@@ -2478,7 +2526,7 @@ class PanelPerfiles(wx.Panel):
             "El atajo Ctrl+Shift+U alterna entre los perfiles de la lista."
         )), 0, wx.EXPAND | wx.ALL, 10)
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Nombre del perfil"), width=280)
         self.lista.InsertColumn(1, _("Estado"), width=140)
         self.lista.SetHelpText(
@@ -2718,7 +2766,9 @@ class PestanaAjustes(wx.Panel):
         self.splitter = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3D)
 
         # --- Árbol de categorías ---
-        self.arbol_cat = wx.TreeCtrl(
+        # crear_arbol: wx.TreeCtrl en Windows; árbol nativo de Cocoa en macOS
+        # (VoiceOver no puede leer wx.TreeCtrl allí).
+        self.arbol_cat = crear_arbol(
             self.splitter,
             style=wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_SINGLE | wx.TR_HIDE_ROOT,
         )
@@ -2755,7 +2805,7 @@ class PestanaAjustes(wx.Panel):
         self.panel_derecho.AddPage(self.pag_deepgram,    "Deepgram Aura-2")
         self.panel_derecho.AddPage(self.pag_polly,       "Amazon Polly")
         self.panel_derecho.AddPage(self.pag_elevenlabs,  "ElevenLabs")
-        self.panel_derecho.AddPage(self.pag_sapi5,       _("Voces Locales SAPI5"))
+        self.panel_derecho.AddPage(self.pag_sapi5,       _nombre_voces_locales())
         self.panel_derecho.AddPage(self.pag_diccionario, _("Reglas del Diccionario"))
         self.panel_derecho.AddPage(self.pag_atajos,      _("Atajos de Teclado"))
         self.panel_derecho.AddPage(self.pag_sonidos,     _("Efectos de Sonido"))
@@ -2839,7 +2889,7 @@ class PestanaAjustes(wx.Panel):
         nodo_eleven = self.arbol_cat.AppendItem(nodo_voces, "ElevenLabs")
         self._nodos[nodo_eleven] = self._PAG_ELEVENLABS
 
-        nodo_sapi5 = self.arbol_cat.AppendItem(nodo_voces, _("Voces Locales SAPI5"))
+        nodo_sapi5 = self.arbol_cat.AppendItem(nodo_voces, _nombre_voces_locales())
         self._nodos[nodo_sapi5] = self._PAG_SAPI5
 
         nodo_diccionario = self.arbol_cat.AppendItem(raiz, _("Reglas del Diccionario"))

@@ -75,9 +75,12 @@ def listar_modelos() -> list:
 
     modelos = []
     url = f"{_URL_BASE}/models"
-    parametros = {"key": api_key, "pageSize": 100}
+    # La clave va en la cabecera x-goog-api-key, no en la URL: así nunca
+    # aparece en los mensajes de error de requests ni, por tanto, en app.log.
+    cabeceras = {"x-goog-api-key": api_key}
+    parametros = {"pageSize": 100}
     while True:
-        resp = requests.get(url, params=parametros, timeout=_TIMEOUT)
+        resp = requests.get(url, params=parametros, headers=cabeceras, timeout=_TIMEOUT)
         resp.raise_for_status()
         datos = resp.json()
         for modelo in datos.get("models", []):
@@ -91,7 +94,7 @@ def listar_modelos() -> list:
         token_pagina = datos.get("nextPageToken")
         if not token_pagina:
             break
-        parametros = {"key": api_key, "pageSize": 100, "pageToken": token_pagina}
+        parametros = {"pageSize": 100, "pageToken": token_pagina}
     return modelos
 
 
@@ -245,7 +248,10 @@ def enviar_mensaje(historial, mensaje_usuario, contexto_libro=None,
     for indice, nombre_modelo in enumerate(candidatos_modelo):
         url = f"{_URL_BASE}/models/{nombre_modelo}:generateContent"
         try:
-            resp = requests.post(url, params={"key": api_key}, json=cuerpo, timeout=_TIMEOUT)
+            # Clave en cabecera, no en la URL (ver listar_modelos).
+            resp = requests.post(
+                url, headers={"x-goog-api-key": api_key}, json=cuerpo, timeout=_TIMEOUT,
+            )
         except requests.exceptions.Timeout:
             raise ValueError("Gemini tardó demasiado en responder (Timeout > 30s).")
         except requests.exceptions.ConnectionError:

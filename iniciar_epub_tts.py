@@ -4,10 +4,38 @@ import sys
 import os
 import traceback
 import threading
-import wx
+
+# ANCLAJE_INICIO: PROGRESO_ARRANQUE_INICIO
+# Informe en consola de cada paso del arranque (ver app/motor/progreso_arranque.py).
+# Va antes de "import wx" para que también se mida lo que tarda en cargar wxPython.
+from app.motor import progreso_arranque
+progreso_arranque.activar_seguimiento_importaciones()
+progreso_arranque.paso("Iniciando Epub TTS Accesible")
+# ANCLAJE_FIN: PROGRESO_ARRANQUE_INICIO
 
 # ── Directorio raíz del proyecto ─────────────────────────────────────────────
 _RAIZ = os.path.dirname(os.path.abspath(__file__))
+
+# ANCLAJE_INICIO: FORMATEADOR_SIN_CLAVES
+import re as _re
+
+
+class _FormateadorSinClaves(logging.Formatter):
+    """
+    Formateador de logs que tapa claves de API antes de escribir nada.
+    Una URL con ?key=... (o &api_key=..., &token=...) dentro de un error de
+    requests acababa entera en app.log. Se aplica sobre el texto final,
+    traceback incluido, así que cubre cualquier servicio, no solo Gemini.
+    """
+
+    _PATRON = _re.compile(
+        r"((?:[?&]|\b)(?:key|api_key|apikey|access_token|token)=)[^&\s'\"]+",
+        _re.IGNORECASE,
+    )
+
+    def format(self, record):
+        return self._PATRON.sub(r"\1[OCULTA]", super().format(record))
+# ANCLAJE_FIN: FORMATEADOR_SIN_CLAVES
 
 # ── Sistema de logs centralizado ─────────────────────────────────────────────
 # Los registros van a <raiz>/registros/app.log (max 2 MB × 3 copias = 6 MB).
@@ -30,13 +58,13 @@ _handler_archivo = logging.handlers.RotatingFileHandler(
 )
 _handler_archivo.setLevel(logging.WARNING)   # archivo: solo WARNING / ERROR / CRITICAL
 _handler_archivo.setFormatter(
-    logging.Formatter("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
+    _FormateadorSinClaves("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
 )
 
 _handler_consola = logging.StreamHandler()
 _handler_consola.setLevel(logging.WARNING)   # consola: solo WARNING / ERROR / CRITICAL
 _handler_consola.setFormatter(
-    logging.Formatter("%(levelname)-8s  %(name)s  %(message)s")
+    _FormateadorSinClaves("%(levelname)-8s  %(name)s  %(message)s")
 )
 
 
@@ -57,7 +85,7 @@ class _HandlerErrorIndividual(logging.Handler):
         self._carpeta = carpeta
         os.makedirs(self._carpeta, exist_ok=True)
         self.setFormatter(
-            logging.Formatter("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
+            _FormateadorSinClaves("%(asctime)s  %(levelname)-8s  %(name)s  %(message)s")
         )
 
     def emit(self, record):
@@ -103,7 +131,33 @@ logging.basicConfig(
 logging.getLogger("comtypes").setLevel(logging.ERROR)
 logger = logging.getLogger(__name__)
 
+# ANCLAJE_INICIO: MODO_AUXILIAR_HABLAR_INTERNO
+# AnunciadorVoz (app/motor/anunciador_voz.py) relanza este mismo punto de
+# entrada como subproceso para verbalizar un texto puntual con pyttsx3,
+# en vez de asumir que sys.executable es siempre un intérprete de Python
+# real — esa suposición se rompe en el build congelado con PyInstaller,
+# donde sys.executable es el propio epubtts.exe. Interceptarlo aquí,
+# antes de levantar wx, funciona igual en desarrollo y en el portable.
+#
+# Va justo después de configurar el logging y ANTES de importar wx, migrar
+# la configuración, limpiar temporales o cargar la interfaz: antes se
+# interceptaba al final del archivo, así que cada anuncio cargaba la app
+# entera (todas las pestañas y sus librerías) solo para decir una frase.
+if __name__ == "__main__" and len(sys.argv) >= 3 and sys.argv[1] == "--hablar-interno":
+    try:
+        import pyttsx3
+        motor = pyttsx3.init()
+        motor.say(sys.argv[2])
+        motor.runAndWait()
+    except Exception:
+        logger.exception("Fallo al verbalizar texto en modo --hablar-interno")
+    sys.exit(0)
+# ANCLAJE_FIN: MODO_AUXILIAR_HABLAR_INTERNO
+
+import wx
+
 # ── Migración de archivos de configuración ────────────────────────────────────
+progreso_arranque.paso("Registros preparados; revisando archivos de configuración")
 try:
     sys.path.insert(0, _RAIZ)
     from app.config_rutas import migrar_archivos_config, RAIZ as _RAIZ_APP, CONFIG_DIR as _CONFIG_DIR
@@ -194,6 +248,7 @@ def _limpiar_temporales_huerfanos():
                     "No se pudo eliminar temporal huérfano %s: %s", ruta, _e
                 )
 
+progreso_arranque.paso("Limpiando temporales de audio de sesiones anteriores")
 try:
     _limpiar_temporales_huerfanos()
 except Exception as _e:
@@ -230,6 +285,7 @@ sys.excepthook        = _manejador_excepcion_global
 threading.excepthook  = _manejador_excepcion_hilo
 
 # ── Importación de la ventana principal ───────────────────────────────────────
+progreso_arranque.paso("Cargando los módulos de la interfaz (suele ser el paso más largo)")
 try:
     from app.interfaz.ventana_principal import VentanaPrincipal
 except ImportError as e:
@@ -243,6 +299,8 @@ class EpubTTSApp(wx.App):
     """Aplicación principal de Epub-TTS."""
 
     def OnInit(self):
+        progreso_arranque.paso("Módulos cargados; construyendo la ventana principal")
+        progreso_arranque.vigilar_tareas_diferidas()
         try:
             self.frame = VentanaPrincipal(None, titulo="Epub-TTS")
             return True
@@ -260,28 +318,9 @@ class EpubTTSApp(wx.App):
 
 
 if __name__ == "__main__":
-    # ANCLAJE_INICIO: MODO_AUXILIAR_HABLAR_INTERNO
-    # AnunciadorVoz (app/motor/anunciador_voz.py) relanza este mismo punto de
-    # entrada como subproceso para verbalizar un texto puntual con pyttsx3,
-    # en vez de asumir que sys.executable es siempre un intérprete de Python
-    # real — esa suposición se rompe en el build congelado con PyInstaller,
-    # donde sys.executable es el propio epubtts.exe. Interceptarlo aquí,
-    # antes de levantar wx, funciona igual en desarrollo y en el portable.
-    if len(sys.argv) >= 3 and sys.argv[1] == "--hablar-interno":
-        try:
-            import pyttsx3
-            motor = pyttsx3.init()
-            motor.say(sys.argv[2])
-            motor.runAndWait()
-        except Exception:
-            # El logging ya está configurado a nivel de módulo (basicConfig
-            # se ejecuta al importar, antes de llegar a este bloque), así
-            # que logger.exception es seguro aquí.
-            logger.exception("Fallo al verbalizar texto en modo --hablar-interno")
-        sys.exit(0)
-    # ANCLAJE_FIN: MODO_AUXILIAR_HABLAR_INTERNO
 
     try:
+        progreso_arranque.paso("Creando la aplicación wx")
         app = EpubTTSApp(False)
         app.MainLoop()
     except Exception:

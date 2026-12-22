@@ -23,6 +23,7 @@ Chunking inteligente para textos largos:
 
 import os
 import re
+import sys
 import json
 import logging
 import tempfile
@@ -60,7 +61,8 @@ def _max_workers_para(proveedor: str) -> int:
     Los proveedores de nube sí se benefician (la espera es de red) y siguen
     en paralelo.
     """
-    if proveedor in ("local", "local_32"):
+    if proveedor in ("local", "local_32", "voicebox"):
+        # Voicebox genera en el propio Mac: en paralelo solo se estorbarían.
         return 1
     return _MAX_WORKERS_EXPORTACION
 
@@ -111,7 +113,9 @@ _MAX_CHARS = {
     'azure':  4500,   # Azure acepta hasta ~5000 en SSML; usamos margen
     'eleven': 2400,   # ElevenLabs ~2500 por request en plan gratuito
     'polly':  2800,   # Polly: 3000 chars para text, 6000 para SSML
+    'deepgram': 1900, # Deepgram Aura-2: límite oficial de 2000 por petición
     'local':  50000,  # SAPI5 no tiene límite práctico
+    'voicebox': 1500, # Voicebox (macOS): trozos cortos, generados en el Mac
 }
 
 # ── Formatos de salida de alta calidad ───────────────────────────────────────
@@ -164,7 +168,7 @@ class GrabadorAudio:
         try:
             from app.config_rutas import cargar_claves
             claves = cargar_claves()
-            for proveedor in ('azure', 'polly', 'elevenlabs'):
+            for proveedor in ('azure', 'polly', 'elevenlabs', 'deepgram'):
                 if proveedor in claves:
                     self.config[proveedor] = claves[proveedor]
         except Exception as e:
@@ -518,8 +522,12 @@ class GrabadorAudio:
             self._grabar_elevenlabs(texto, datos_voz, ruta_salida)
         elif 'polly' in proveedor:
             self._grabar_polly(texto, datos_voz, ruta_salida)
+        elif 'deepgram' in proveedor:
+            self._grabar_deepgram(texto, datos_voz, ruta_salida)
         elif proveedor == 'local_32':
             self._grabar_sapi5_32(texto, datos_voz, ruta_salida)
+        elif proveedor == 'voicebox':
+            self._grabar_voicebox(texto, datos_voz, ruta_salida)
         else:
             self._grabar_sapi5(texto, datos_voz, ruta_salida)
 
@@ -810,6 +818,66 @@ class GrabadorAudio:
 
         logger.info(f"[ElevenLabs] {os.path.basename(ruta_salida)} (44.1kHz→44.1kHz 320k)")
 
+    # ANCLAJE_INICIO: GRABAR_DEEPGRAM
+    def _grabar_deepgram(self, texto: str, datos_voz, ruta_salida: str):
+        """
+        MP3 desde Deepgram Aura-2 (misma petición que ClienteDeepgram),
+        normalizado a 44 100 Hz mono 320 kbps con velocidad y volumen
+        aplicados igual que en ElevenLabs.
+        """
+        from app.servicios.cliente_deepgram import _URL_SPEAK, _MODELO_DEFAULT
+        api_key = self.config.get('deepgram', {}).get('api_key', '').strip()
+        if not api_key:
+            raise Exception("API Key de Deepgram no configurada.")
+
+        if isinstance(datos_voz, dict):
+            modelo = datos_voz.get('id') or _MODELO_DEFAULT
+        else:
+            modelo = str(datos_voz or '') or _MODELO_DEFAULT
+
+        response = requests.post(
+            _URL_SPEAK,
+            headers={"Authorization": f"Token {api_key}", "Content-Type": "application/json"},
+            params={"model": modelo, "encoding": "mp3"},
+            json={"text": texto},
+            timeout=60,
+        )
+        if response.status_code != 200:
+            detalle = ""
+            try:
+                detalle = response.json().get("err_msg", "")
+            except Exception:
+                logger.exception("[Deepgram] No se pudo interpretar el detalle de error de la respuesta")
+            raise Exception(f"Error Deepgram: {response.status_code} {detalle}".strip())
+
+        fd, ruta_tmp = tempfile.mkstemp(suffix='.mp3', prefix='tfh_dg_')
+        os.close(fd)
+        try:
+            with open(ruta_tmp, 'wb') as f:
+                f.write(response.content)
+            try:
+                import math
+                from pydub import AudioSegment
+                audio = AudioSegment.from_file(ruta_tmp, format='mp3')
+                if self._velocidad != 50:
+                    fs_efectiva = max(1, int(audio.frame_rate * (0.5 + self._velocidad / 100)))
+                    audio = audio._spawn(audio.raw_data, overrides={"frame_rate": fs_efectiva})
+                if self._volumen == 0:
+                    audio = audio.apply_gain(-120)
+                elif self._volumen != 100:
+                    audio = audio.apply_gain(20 * math.log10(self._volumen / 100))
+                audio = audio.set_frame_rate(44100).set_channels(1)
+                audio.export(ruta_salida, format='mp3', bitrate='320k')
+            except Exception:
+                logger.warning("Ajuste de velocidad/volumen de Deepgram con pydub falló; se usa recodificación de respaldo", exc_info=True)
+                self._recodificar_mp3_320k(ruta_tmp, ruta_salida)
+        finally:
+            if os.path.exists(ruta_tmp):
+                os.remove(ruta_tmp)
+
+        logger.info(f"[Deepgram] {os.path.basename(ruta_salida)} (44.1kHz 320k)")
+    # ANCLAJE_FIN: GRABAR_DEEPGRAM
+
     # ------------------------------------------------------------------ #
     # Motor: Amazon Polly (MP3 nativo via boto3)
     # ------------------------------------------------------------------ #
@@ -934,6 +1002,48 @@ class GrabadorAudio:
         Convierte a MP3 320 kbps con pydub preservando la frecuencia de muestreo.
         Fallback: renombra el WAV a .mp3 si pydub/ffmpeg no están disponibles.
         """
+        nombre_voz = (
+            datos_voz.get('nombre', '') if isinstance(datos_voz, dict) else str(datos_voz)
+        )
+        base    = ruta_salida.rsplit('.', 1)[0]
+        ruta_wav = base + '_tmp.wav'
+
+        if sys.platform == 'darwin':
+            # macOS: voz local con «say» (mismas voces que VoiceOver).
+            from app.servicios.cliente_voz_mac import generar_wav
+            try:
+                generar_wav(texto, nombre_voz, self._velocidad, ruta_wav)
+            except Exception as e:
+                raise Exception(f"Error de la voz del Mac al escribir audio: {e}")
+        else:
+            self._generar_wav_sapi5(texto, nombre_voz, ruta_wav)
+
+        self._convertir_wav_local_a_mp3(texto, ruta_wav, ruta_salida)
+
+    # ANCLAJE_INICIO: GRABAR_VOICEBOX
+    def _grabar_voicebox(self, texto: str, datos_voz, ruta_salida: str):
+        """
+        macOS: Voicebox devuelve WAV; se normaliza a 44 100 Hz mono y se
+        exporta a MP3 320 kbps, con el volumen aplicado aquí.
+        """
+        from app.servicios.cliente_voicebox import sintetizar_wav
+        from pydub import AudioSegment
+        import io
+        import math
+
+        audio_wav = sintetizar_wav(texto, datos_voz, self._velocidad)
+        audio = AudioSegment.from_file(io.BytesIO(audio_wav), format='wav')
+        if len(audio) == 0:
+            raise Exception("Voicebox generó un audio vacío.")
+        audio = audio.set_frame_rate(44100).set_channels(1)
+        if 0 < self._volumen < 100:
+            audio = audio + 20 * math.log10(self._volumen / 100)
+        audio.export(ruta_salida, format='mp3', bitrate='320k')
+        logger.info(f"[Voicebox] MP3 320k: {os.path.basename(ruta_salida)}")
+    # ANCLAJE_FIN: GRABAR_VOICEBOX
+
+    def _generar_wav_sapi5(self, texto: str, nombre_voz: str, ruta_wav: str):
+        """Windows: SAPI5 escribe el WAV directamente con SpFileStream."""
         try:
             import comtypes.client
         except ImportError:
@@ -941,9 +1051,6 @@ class GrabadorAudio:
 
         sapi = comtypes.client.CreateObject("SAPI.SpVoice")
 
-        nombre_voz = (
-            datos_voz.get('nombre', '') if isinstance(datos_voz, dict) else str(datos_voz)
-        )
         if nombre_voz:
             try:
                 voces = sapi.GetVoices()
@@ -955,9 +1062,6 @@ class GrabadorAudio:
             except Exception as e:
                 logger.warning(f"[SAPI5] No se pudo seleccionar '{nombre_voz}': {e}")
 
-        base    = ruta_salida.rsplit('.', 1)[0]
-        ruta_wav = base + '_tmp.wav'
-
         try:
             sapi.Rate   = int((self._velocidad / 5) - 10)   # −10..+10
             sapi.Volume = self._volumen                      # 0..100
@@ -968,6 +1072,9 @@ class GrabadorAudio:
             stream.Close()
         except Exception as e:
             raise Exception(f"Error SAPI5 al escribir audio: {e}")
+
+    def _convertir_wav_local_a_mp3(self, texto: str, ruta_wav: str, ruta_salida: str):
+        """Comprueba que el WAV de la voz local tiene audio real y lo pasa a MP3 320k."""
 
         # Comprobación real de audio, no solo de tamaño de archivo: un WAV
         # con cabecera pero sin fotogramas de audio (silencio total) ocupa
@@ -1000,6 +1107,11 @@ class GrabadorAudio:
             from pydub import AudioSegment
             audio = AudioSegment.from_wav(ruta_wav)
             audio = audio.set_frame_rate(44100).set_channels(1)
+            if sys.platform == 'darwin' and 0 < self._volumen < 100:
+                # «say» no tiene volumen propio: se aplica aquí (SAPI5 ya
+                # lo aplica al generar el WAV en Windows).
+                import math
+                audio = audio + 20 * math.log10(self._volumen / 100)
             audio.export(ruta_salida, format='mp3', bitrate='320k')
             convertido = True
             logger.info(f"[SAPI5] MP3 320k: {os.path.basename(ruta_salida)}")
@@ -1464,8 +1576,8 @@ class GrabadorAudio:
                 ClientePolly().hablar(texto_prueba, datos_voz)
 
             else:
-                from app.servicios.cliente_sapi5 import ClienteSapi5
-                cliente = ClienteSapi5()
+                from app.servicios.cliente_voz_local import ClienteVozLocal
+                cliente = ClienteVozLocal()
                 if isinstance(datos_voz, dict):
                     nombre = datos_voz.get('nombre', '')
                     if nombre:

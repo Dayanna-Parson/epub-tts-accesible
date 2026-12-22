@@ -13,6 +13,8 @@ from app.interfaz.dialogos import DialogoMarcadores
 from app.config_rutas import ruta_config, CONFIG_DIR
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV, ERROR, PAGE_SCROLLED
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.arbol_accesible import crear_arbol
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -109,7 +111,9 @@ class PestanaLectura(wx.Panel):
         # 1. DIVISOR
         self.divisor = wx.SplitterWindow(self, style=wx.SP_LIVE_UPDATE | wx.SP_3D)
         
-        self.arbol_indice = wx.TreeCtrl(self.divisor, style=wx.TR_DEFAULT_STYLE | wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_HIDE_ROOT)
+        # crear_arbol: wx.TreeCtrl en Windows; árbol nativo de Cocoa en macOS
+        # (VoiceOver no puede leer wx.TreeCtrl allí).
+        self.arbol_indice = crear_arbol(self.divisor, style=wx.TR_DEFAULT_STYLE | wx.TR_HAS_BUTTONS | wx.TR_LINES_AT_ROOT | wx.TR_HIDE_ROOT)
         self.arbol_indice.SetName("Índice")
         self.arbol_indice.SetHelpText(
             _("Índice del libro cargado. Usa las flechas Arriba y Abajo para navegar por los capítulos. "
@@ -158,7 +162,7 @@ class PestanaLectura(wx.Panel):
         sizer_inferior = wx.BoxSizer(wx.HORIZONTAL)
 
         self.lbl_voz = wx.StaticText(self, label=_("Voz para lectura:"))
-        self.combo_voz = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_voz = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_voz.SetName(_("Selector de voz"))
         self.combo_voz.SetHelpText(
             _("Voz con la que se leerá el libro. Contiene las voces favoritas marcadas en Ajustes "
@@ -321,7 +325,12 @@ class PestanaLectura(wx.Panel):
 
         for v in todas_locales:
             if mostrar_todas_locales or v.get("id") in ids_favoritos:
-                etiqueta = "[32 bits]" if v.get("proveedor_id") == "local_32" else "[Local]"
+                if v.get("proveedor_id") == "local_32":
+                    etiqueta = "[32 bits]"
+                elif v.get("proveedor_id") == "voicebox":
+                    etiqueta = "[Voicebox]"
+                else:
+                    etiqueta = "[Local]"
                 nombre_mostrar = f"{etiqueta} {v['nombre']}"
                 voces_para_combo.append((nombre_mostrar, v))
 
@@ -432,7 +441,7 @@ class PestanaLectura(wx.Panel):
             es_voz_neuronal = False
             if voz_data:
                 prov = voz_data.get('proveedor_id', 'local').lower()
-                if 'azure' in prov or 'eleven' in prov or 'polly' in prov or 'deepgram' in prov:
+                if 'azure' in prov or 'eleven' in prov or 'polly' in prov or 'deepgram' in prov or prov == 'voicebox':
                     es_voz_neuronal = True
 
             if es_voz_neuronal:
