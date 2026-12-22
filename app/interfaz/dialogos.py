@@ -1,6 +1,7 @@
 import wx
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.lista_accesible import crear_lista
 from app.motor.gestor_idioma import traducir as _
 
 class DialogoMarcadores(wx.Dialog):
@@ -217,8 +218,8 @@ class DialogoAgruparCarpetas(wx.Dialog):
         )
         sizer.Add(lbl, 0, wx.ALL, 10)
 
-        self.lista = wx.ListCtrl(
-            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(480, 260),
+        self.lista = crear_lista(
+            self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, size=(480, 260), casillas=True,
         )
         self.lista.InsertColumn(0, _("Etiqueta propuesta"), width=300)
         self.lista.InsertColumn(1, _("Libros"), width=80)

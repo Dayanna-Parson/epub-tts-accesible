@@ -291,7 +291,7 @@ class ListaCasillasMac(ListaMac):
         super().__init__(padre, casillas=True, sonido_navegacion=True)
 
 
-def crear_lista(padre, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, casillas=False):
+def crear_lista(padre, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, casillas=False, size=wx.DefaultSize):
     """
     Crea una lista de varias columnas. En Windows y Linux es un wx.ListCtrl
     con el estilo indicado (las casillas se activan después con
@@ -300,6 +300,9 @@ def crear_lista(padre, style=wx.LC_REPORT | wx.LC_SINGLE_SEL, casillas=False):
     Usar en lugar de wx.ListCtrl(padre, style=wx.LC_REPORT | ...).
     """
     if sys.platform == "darwin":
-        return ListaMac(padre, casillas=casillas)
-    return wx.ListCtrl(padre, style=style)
+        lista = ListaMac(padre, casillas=casillas)
+        if size != wx.DefaultSize:
+            lista.SetMinSize(size)
+        return lista
+    return wx.ListCtrl(padre, style=style, size=size)
 # ANCLAJE_FIN: LISTA_ACCESIBLE
