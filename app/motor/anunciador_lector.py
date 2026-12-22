@@ -15,8 +15,36 @@ no hay ningún lector de pantalla activo, o si algo falla al hablar, no debe
 romper la app — como mucho, ese anuncio en concreto no se escucha.
 """
 import logging
+import subprocess
+import sys
+import threading
 
 logger = logging.getLogger(__name__)
+
+# En macOS, accessible_output3 depende de appscript y PyObjC, que no
+# siempre se instalan: se habla con VoiceOver directamente por AppleScript
+# (osascript viene con el sistema). Requiere «Permitir que VoiceOver se
+# controle con AppleScript» en Utilidad VoiceOver. Solo se habla si
+# VoiceOver ya está en marcha, para no abrirlo.
+_GUION_VOICEOVER = (
+    'if application "VoiceOver" is running then\n'
+    '    tell application "VoiceOver" to output "{texto}"\n'
+    'end if'
+)
+
+
+def _hablar_voiceover(texto: str):
+    seguro = texto.replace("\\", "\\\\").replace('"', '\\"')
+    try:
+        resultado = subprocess.run(
+            ["osascript", "-e", _GUION_VOICEOVER.format(texto=seguro)],
+            capture_output=True, text=True, timeout=10,
+        )
+        if resultado.returncode != 0:
+            logger.warning("VoiceOver no aceptó el anuncio por AppleScript: %s",
+                           resultado.stderr.strip())
+    except Exception:
+        logger.exception("Error al enviar el anuncio a VoiceOver con osascript")
 
 _salida = None
 _intentado = False
@@ -42,6 +70,9 @@ def hablar(texto: str, interrumpir: bool = False):
     hay ninguno en ejecución o si la librería no está disponible.
     """
     if not texto:
+        return
+    if sys.platform == "darwin":
+        threading.Thread(target=_hablar_voiceover, args=(texto,), daemon=True).start()
         return
     salida = _obtener_salida()
     if salida is None:

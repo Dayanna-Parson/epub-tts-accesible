@@ -133,7 +133,17 @@ class ListaCasillasMac(dv.DataViewListCtrl):
         fila = self.ItemToRow(evento.GetItem())
         if fila == wx.NOT_FOUND:
             return
+        self._anunciar_estado(fila)
         self._avisar("marcada" if self.IsItemChecked(fila) else "desmarcada", fila)
+
+    def _anunciar_estado(self, fila):
+        """La tabla nativa no avisa a VoiceOver del cambio de la casilla: se anuncia aquí."""
+        from app.motor import anunciador_lector
+        from app.motor.gestor_idioma import traducir as _
+        anunciador_lector.hablar(
+            _("Marcada") if self.IsItemChecked(fila) else _("No marcada"),
+            interrumpir=True,
+        )
 
     def _al_seleccionar_nativo(self, evento):
         fila = self.GetSelectedRow()
@@ -159,13 +169,7 @@ class ListaCasillasMac(dv.DataViewListCtrl):
             fila = self.GetFirstSelected()
             if fila != -1:
                 self.ToggleItem(fila)
-                # La tabla nativa no avisa a VoiceOver del cambio de la casilla.
-                from app.motor import anunciador_lector
-                from app.motor.gestor_idioma import traducir as _
-                anunciador_lector.hablar(
-                    _("Marcada") if self.IsItemChecked(fila) else _("No marcada"),
-                    interrumpir=True,
-                )
+                self._anunciar_estado(fila)
                 if self._manejadores["activada"] and codigo != wx.WXK_SPACE:
                     self._avisar("activada", fila)
                 evento.Skip(False)
