@@ -70,19 +70,30 @@ class _EventoLista:
         self.saltado = saltar
 
 
-class ListaCasillasMac(dv.DataViewListCtrl):
-    def __init__(self, padre):
+class ListaMac(dv.DataViewListCtrl):
+    """
+    Tabla nativa de macOS con la API de wx.ListCtrl en modo informe que usa
+    la aplicación. Con casillas=True, la primera columna es una casilla y
+    las columnas de texto se numeran desde 0 igual que en Windows.
+    """
+
+    def __init__(self, padre, casillas=False, sonido_navegacion=False):
         super().__init__(padre, style=dv.DV_SINGLE | dv.DV_ROW_LINES | dv.DV_VERT_RULES)
-        from app.motor.gestor_idioma import traducir as _
-        super().AppendToggleColumn(_("Marcada"), mode=dv.DATAVIEW_CELL_ACTIVATABLE, width=80)
+        self._casillas = casillas
+        self._desplazamiento = 1 if casillas else 0
+        self._sonido_navegacion = sonido_navegacion
+        if casillas:
+            from app.motor.gestor_idioma import traducir as _
+            super().AppendToggleColumn(_("Marcada"), mode=dv.DATAVIEW_CELL_ACTIVATABLE, width=80)
         self._ignorar_cambio = False
         self._manejadores = {
             "marcada": [], "desmarcada": [], "seleccionada": [],
-            "activada": [], "tecla": [],
+            "activada": [], "tecla": [], "tecla_real": [], "menu": [],
         }
         super().Bind(dv.EVT_DATAVIEW_ITEM_VALUE_CHANGED, self._al_cambiar_valor_nativo)
         super().Bind(dv.EVT_DATAVIEW_SELECTION_CHANGED, self._al_seleccionar_nativo)
         super().Bind(dv.EVT_DATAVIEW_ITEM_ACTIVATED, self._al_activar_nativo)
+        super().Bind(dv.EVT_DATAVIEW_ITEM_CONTEXT_MENU, self._al_menu_nativo)
         super().Bind(wx.EVT_CHAR_HOOK, self._al_tecla_nativa)
 
     # ── Eventos al estilo wx.ListCtrl ─────────────────────────────────────────
@@ -94,6 +105,9 @@ class ListaCasillasMac(dv.DataViewListCtrl):
             (wx.EVT_LIST_ITEM_SELECTED, "seleccionada"),
             (wx.EVT_LIST_ITEM_ACTIVATED, "activada"),
             (wx.EVT_LIST_KEY_DOWN, "tecla"),
+            (wx.EVT_KEY_DOWN, "tecla_real"),
+            (wx.EVT_CONTEXT_MENU, "menu"),
+            (wx.EVT_LIST_ITEM_RIGHT_CLICK, "menu"),
         )
         for tipo, clave in tabla:
             if evento == tipo:
@@ -126,7 +140,7 @@ class ListaCasillasMac(dv.DataViewListCtrl):
         return aviso
 
     def _al_cambiar_valor_nativo(self, evento):
-        if self._ignorar_cambio:
+        if self._ignorar_cambio or not self._casillas:
             return
         if evento.GetColumn() != 0:
             return
@@ -155,21 +169,38 @@ class ListaCasillasMac(dv.DataViewListCtrl):
         if fila != wx.NOT_FOUND:
             self._avisar("activada", fila)
 
+    def _al_menu_nativo(self, evento):
+        # Clic derecho o VO+Mayús+M sobre una fila: menú contextual propio.
+        if self._manejadores["menu"]:
+            self._avisar("menu", self.GetFirstSelected())
+
     def _al_tecla_nativa(self, evento):
-        from app.motor.reproductor_sonidos import reproducir, LIST_NAV
+        """
+        Reparte la pulsación como wx.ListCtrl: primero EVT_KEY_DOWN con el
+        evento real, luego EVT_LIST_KEY_DOWN. Lo que nadie consume sigue a la
+        tabla nativa (flechas, Inicio, Fin...).
+        """
+        for manejador in list(self._manejadores["tecla_real"]):
+            evento.Skip(False)
+            manejador(evento)
+            if not evento.GetSkipped():
+                return
         codigo = evento.GetKeyCode()
         if self._manejadores["tecla"]:
             aviso = self._avisar("tecla", self.GetFirstSelected(), evento)
             if not aviso.saltado:
                 evento.Skip(False)
                 return
-        if codigo in (wx.WXK_UP, wx.WXK_DOWN):
+        if codigo in (wx.WXK_UP, wx.WXK_DOWN) and self._sonido_navegacion:
+            from app.motor.reproductor_sonidos import reproducir, LIST_NAV
             reproducir(LIST_NAV)
         elif codigo in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER, wx.WXK_SPACE):
             fila = self.GetFirstSelected()
-            if fila != -1:
-                self.ToggleItem(fila)
-                self._anunciar_estado(fila)
+            if fila != -1 and (self._casillas or codigo != wx.WXK_SPACE):
+                if self._casillas:
+                    self.ToggleItem(fila)
+                    self._anunciar_estado(fila)
+                # NSTableView no activa con Intro (solo con doble clic).
                 if self._manejadores["activada"] and codigo != wx.WXK_SPACE:
                     self._avisar("activada", fila)
                 evento.Skip(False)
@@ -183,28 +214,50 @@ class ListaCasillasMac(dv.DataViewListCtrl):
         return indice
 
     def InsertItem(self, indice, texto, *args):
-        valores = [False, texto] + [""] * (self.GetColumnCount() - 2)
+        valores = ([False] if self._casillas else []) + [texto]
+        valores += [""] * (self.GetColumnCount() - len(valores))
         indice = max(0, min(indice, self.GetItemCount()))
         super().InsertItem(indice, valores)
         return indice
 
     def SetItem(self, indice, columna, texto, *args):
-        super().SetTextValue(texto, indice, columna + 1)
+        super().SetTextValue(texto, indice, columna + self._desplazamiento)
         return True
 
     def GetItemText(self, indice, columna=0):
         if not 0 <= indice < self.GetItemCount():
             return ""
-        return super().GetTextValue(indice, columna + 1)
+        return super().GetTextValue(indice, columna + self._desplazamiento)
 
     def GetFirstSelected(self, *args):
         fila = self.GetSelectedRow()
         return -1 if fila == wx.NOT_FOUND else fila
 
+    def GetFocusedItem(self):
+        return self.GetFirstSelected()
+
+    def Select(self, indice, seleccionar=True):
+        if 0 <= indice < self.GetItemCount():
+            if seleccionar:
+                self.SelectRow(indice)
+            else:
+                self.UnselectRow(indice)
+
+    def Focus(self, indice):
+        self.Select(indice)
+        self.EnsureVisible(indice)
+
+    def EnsureVisible(self, indice, *args):
+        if isinstance(indice, int):
+            if 0 <= indice < self.GetItemCount():
+                super().EnsureVisible(self.RowToItem(indice))
+        else:
+            super().EnsureVisible(indice, *args)
+
     # ── Casillas ──────────────────────────────────────────────────────────────
 
     def IsItemChecked(self, indice):
-        if not 0 <= indice < self.GetItemCount():
+        if not self._casillas or not 0 <= indice < self.GetItemCount():
             return False
         return bool(super().GetToggleValue(indice, 0))
 
@@ -212,7 +265,7 @@ class ListaCasillasMac(dv.DataViewListCtrl):
         return self.IsItemChecked(indice)
 
     def CheckItem(self, indice, marcar=True):
-        if not 0 <= indice < self.GetItemCount():
+        if not self._casillas or not 0 <= indice < self.GetItemCount():
             return
         marcar = bool(marcar)
         if self.IsItemChecked(indice) == marcar:
@@ -229,4 +282,22 @@ class ListaCasillasMac(dv.DataViewListCtrl):
 
     def EnableCheckBoxes(self, activar=True):
         return True
+
+
+class ListaCasillasMac(ListaMac):
+    """Lista de voces con casillas: casilla en la primera columna y sonido al navegar."""
+
+    def __init__(self, padre):
+        super().__init__(padre, casillas=True, sonido_navegacion=True)
+
+
+def crear_lista(padre, style=wx.LC_REPORT | wx.LC_SINGLE_SEL):
+    """
+    Crea una lista de varias columnas sin casillas. En Windows y Linux es un
+    wx.ListCtrl con el estilo indicado; en macOS, ListaMac (tabla nativa).
+    Usar en lugar de wx.ListCtrl(padre, style=wx.LC_REPORT | ...).
+    """
+    if sys.platform == "darwin":
+        return ListaMac(padre)
+    return wx.ListCtrl(padre, style=style)
 # ANCLAJE_FIN: LISTA_ACCESIBLE

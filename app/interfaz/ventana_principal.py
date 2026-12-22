@@ -662,7 +662,7 @@ class VentanaPrincipal(wx.Frame):
         if foco is pb.lista_etiquetas:
             pb.al_menu_contextual_etiquetas(None)
             return
-        if foco is pb.lista_libros:
+        if foco is not None and pb.lista_libros in (foco, foco.GetParent()):
             pb.al_menu_contextual(None)
             return
 

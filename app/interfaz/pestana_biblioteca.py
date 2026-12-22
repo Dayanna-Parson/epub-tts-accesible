@@ -20,6 +20,7 @@ from app.interfaz.dialogos import DialogoArchivoNoEncontrado, DialogoAgruparCarp
 from app.motor import anunciador_lector as voz
 from app.motor import progreso_arranque
 from app.interfaz.arbol_accesible import crear_arbol
+from app.interfaz.lista_accesible import crear_lista
 from app.motor.anunciador_voz import AnunciadorVoz
 from app.motor.reproductor_sonidos import (
     reproducir, SUCCESS, ERROR, LIST_NAV, MOVE_UP, MOVE_DOWN, CLEAR,
@@ -309,7 +310,7 @@ class PestanaBiblioteca(wx.Panel):
         sizer_derecho.Add(sizer_filtro_estado, 0)
 
         # Lista principal de libros
-        self.lista_libros = wx.ListCtrl(
+        self.lista_libros = crear_lista(
             self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL
         )
         self.lista_libros.InsertColumn(0, _("Título"), width=320)
@@ -1522,7 +1523,7 @@ class PestanaBiblioteca(wx.Panel):
         if codigo in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER):
             self.al_abrir_libro_seleccionado()
             return
-        if codigo == wx.WXK_DELETE:
+        if codigo == wx.WXK_DELETE or (sys.platform == "darwin" and codigo == wx.WXK_BACK):
             self._quitar_libro_seleccionado()
             return
         if codigo == wx.WXK_F5:
