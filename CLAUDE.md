@@ -79,6 +79,7 @@ app/
 │   ├── dialogo_novedades.py      # Novedades de versión
 │   ├── dialogo_asistente_biblioteca.py  # Chat accesible con el Asistente de Biblioteca (Gemini)
 │   ├── arbol_accesible.py        # crear_arbol(): wx.TreeCtrl en Windows, árbol nativo de Cocoa (ArbolMac) en macOS
+│   ├── desplegable_accesible.py  # crear_desplegable(): wx.ComboBox de solo lectura en Windows, botón emergente (wx.Choice) en macOS
 │   ├── dialogos.py               # Diálogos compartidos: marcadores, confirmaciones
 │   └── ui_recursos.py            # Helper para iconos con fallback a wx.ArtProvider
 ├── motor/
@@ -289,6 +290,8 @@ La misma interfaz funciona en Windows y macOS: no hay dos versiones de la app. L
 
 - **`wx.TreeCtrl` y `wx.ListCtrl` no son nativos en macOS**: wxWidgets los dibuja por su cuenta y VoiceOver no puede leerlos. En macOS hay que usar los equivalentes nativos (`wx.dataview.DataViewTreeCtrl`, `wx.dataview.DataViewListCtrl`, `wx.ListBox`, `wx.CheckListBox`). No añadas nuevos `TreeCtrl`/`ListCtrl` sin prever su alternativa para macOS.
 - **Árboles:** créalos siempre con `crear_arbol(padre, style=...)` de `app/interfaz/arbol_accesible.py`, nunca con `wx.TreeCtrl(...)`. En Windows devuelve el mismo `wx.TreeCtrl`; en macOS, `ArbolMac` (sobre `DataViewTreeCtrl`, nativo), que imita la API de `wx.TreeCtrl` y sus eventos `EVT_TREE_SEL_CHANGING`/`CHANGED`. También imita `EVT_TREE_KEY_DOWN`/`EVT_KEY_DOWN` (vía `EVT_CHAR_HOOK`), `EVT_TREE_ITEM_ACTIVATED`, `EVT_TREE_ITEM_RIGHT_CLICK`, `Unbind` y `EditLabel` + `EVT_TREE_END_LABEL_EDIT` (en macOS renombra con un diálogo de texto). En macOS, Intro activa el elemento (NSOutlineView solo activa con doble clic) y la estructura se vuelca al control nativo sola tras rellenarla (wx.CallAfter), aunque no se llame a ExpandAll/SelectItem. Ya migrados: árbol de Ajustes, categorías de Biblioteca e índice de Lectura. Pendiente: árbol de Proyectos. En macOS, «Supr» es Fn+Borrar: donde se elimine con Supr, acepta también `WXK_BACK` en macOS.
+- **Desplegables de solo lectura:** créalos siempre con `crear_desplegable(padre, choices=..., style=...)` de `app/interfaz/desplegable_accesible.py`, nunca con `wx.ComboBox(..., style=wx.CB_READONLY)`. En Windows devuelve el mismo `wx.ComboBox`; en macOS, `DesplegableMac` (un `wx.Choice`, botón emergente nativo que VoiceOver maneja con VO+Espacio), con `GetValue`/`SetValue` y `EVT_COMBOBOX` traducido a `EVT_CHOICE`. Liga siempre el evento en el propio control (`combo.Bind(wx.EVT_COMBOBOX, ...)`), no en el padre con `self.Bind(..., combo)`.
+- **Menús en macOS:** solo en macOS hay barra de menús (Archivo: Cerrar ventana Comando+W, Salir Comando+Q; bloque `BARRA_MENU_MAC`), y VO+Mayús+M llega como `EVT_CONTEXT_MENU` al Frame y abre el menú contextual de la pestaña activa, como la tecla Aplicaciones en Windows.
 - Para ver qué controles existen y cuáles son genéricos: `EPUBTTS_VOLCADO_INTERFAZ=1 ./INICIAR_APP.command` escribe `registros/volcado_interfaz.txt` (`app/motor/volcado_interfaz.py`).
 - Lanzador en macOS: `INICIAR_APP.command` (doble clic). Crea `.venv`, instala `requisitos.txt` cuando cambia, actualiza con `git pull --ff-only` si no hay cambios locales y abre la app. Debe conservar saltos de línea LF y permiso de ejecución.
 

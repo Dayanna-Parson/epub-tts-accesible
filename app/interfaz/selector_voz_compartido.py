@@ -6,6 +6,7 @@ import wx.lib.mixins.listctrl as listmix
 
 from app.config_rutas import ruta_config
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV, ERROR
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -122,7 +123,7 @@ class PanelProveedorIA(wx.Panel):
         # "Todos" se compara literalmente en filtrar_y_mostrar() — no se
         # envuelve en _() por el mismo motivo que las claves de filtro de
         # PanelAzure/PanelPolly en pestana_ajustes.py.
-        self.combo_idioma = wx.ComboBox(self, style=wx.CB_READONLY, choices=["Todos"])
+        self.combo_idioma = crear_desplegable(self, style=wx.CB_READONLY, choices=["Todos"])
         self.combo_idioma.SetSelection(0)
         self.combo_idioma.SetHelpText(
             _("Filtra las voces de {proveedor} por idioma. "

@@ -43,6 +43,7 @@ from app.motor.reproductor_sonidos import (
     ERROR as SND_ERROR, OPEN_FOLDER, CLEAR, LIST_NAV, CLICK,
 )
 from app.interfaz.ui_recursos import aplicar_icono_boton
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -392,7 +393,7 @@ class PestanaGrabacion(wx.Panel):
         # Columna izq: etiqueta activa
         sz_etiq = wx.BoxSizer(wx.VERTICAL)
         lbl_etiq = wx.StaticText(self, label=_("Etiquetas detectadas:"))
-        self.combo_etiquetas = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_etiquetas = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_etiquetas.SetHelpText(
             _("Etiquetas detectadas en el archivo. Selecciona la etiqueta a la que "
               "quieres asignar una voz. Al marcar una voz en la lista de la derecha "

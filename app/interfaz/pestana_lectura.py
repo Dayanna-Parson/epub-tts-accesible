@@ -14,6 +14,7 @@ from app.config_rutas import ruta_config, CONFIG_DIR
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV, ERROR, PAGE_SCROLLED
 from app.interfaz.ui_recursos import aplicar_icono_boton
 from app.interfaz.arbol_accesible import crear_arbol
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -161,7 +162,7 @@ class PestanaLectura(wx.Panel):
         sizer_inferior = wx.BoxSizer(wx.HORIZONTAL)
 
         self.lbl_voz = wx.StaticText(self, label=_("Voz para lectura:"))
-        self.combo_voz = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_voz = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_voz.SetName(_("Selector de voz"))
         self.combo_voz.SetHelpText(
             _("Voz con la que se leerá el libro. Contiene las voces favoritas marcadas en Ajustes "

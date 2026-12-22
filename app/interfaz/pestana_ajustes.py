@@ -19,6 +19,7 @@ from app.interfaz.selector_voz_compartido import ListaVocesCheck, PanelProveedor
 from app.interfaz.ui_recursos import aplicar_icono_boton
 from app.interfaz.arbol_accesible import crear_arbol
 from app.servicios.cliente_gemini import TEMPERATURA_DEFECTO as TEMPERATURA_DEFECTO_GEMINI
+from app.interfaz.desplegable_accesible import crear_desplegable
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,7 @@ class PanelGeneral(wx.ScrolledWindow):
             ),
             0, wx.ALL, 2,
         )
-        self.combo_idioma_libro = wx.ComboBox(
+        self.combo_idioma_libro = crear_desplegable(
             self,
             choices=[_("Español (ES)"), _("Español (LAT)"), _("Inglés"), _("Detectar auto")],
             style=wx.CB_READONLY,
@@ -150,7 +151,7 @@ class PanelGeneral(wx.ScrolledWindow):
             0, wx.ALL, 2,
         )
         self._nombres_idioma_ui = {"es": _("Español"), "en": _("English")}
-        self.combo_idioma_ui = wx.ComboBox(
+        self.combo_idioma_ui = crear_desplegable(
             self,
             choices=[self._nombres_idioma_ui.get(c, c) for c in IDIOMAS_DISPONIBLES],
             style=wx.CB_READONLY,
@@ -260,7 +261,7 @@ class PanelGeneral(wx.ScrolledWindow):
             wx.StaticText(self, label=_("Sistema de visualización de velocidad:")),
             0, wx.ALL, 2,
         )
-        self.combo_escala_vel = wx.ComboBox(
+        self.combo_escala_vel = crear_desplegable(
             self,
             choices=[_("Porcentaje (0 – 100)"), _("Multiplicador por puntos (0.2× – 1.8×)")],
             style=wx.CB_READONLY,
@@ -1018,7 +1019,7 @@ class PanelClaves(wx.ScrolledWindow):
         )
         sz_ge.Add(self.txt_ge_key, 0, wx.EXPAND | wx.ALL, 5)
         sz_ge.Add(wx.StaticText(self, label=_("Modelo a usar:")), 0, wx.ALL, 2)
-        self.combo_ge_modelo = wx.ComboBox(self, style=wx.CB_READONLY, choices=[_("Automático")])
+        self.combo_ge_modelo = crear_desplegable(self, style=wx.CB_READONLY, choices=[_("Automático")])
         self.combo_ge_modelo.SetHelpText(
             _("Automático elige el modelo según la consulta: Flash para preguntas rápidas "
               "y Pro para análisis profundos. La lista se completa con los modelos reales "
@@ -1263,7 +1264,7 @@ class PanelAzure(PanelProveedorIA):
         # literalmente en _obtener_filtros_extra() — no se envuelven en _()
         # para no romper esa comparación (ver corrección del combo de
         # modelo Gemini: nunca comparar lógica contra texto ya traducido).
-        self.combo_caracteristica = wx.ComboBox(
+        self.combo_caracteristica = crear_desplegable(
             self,
             style=wx.CB_READONLY,
             choices=["Todas"] + list(self._CARACTERISTICAS_ETIQUETA.keys()),
@@ -1343,7 +1344,7 @@ class PanelPolly(PanelProveedorIA):
         # "Todos" y las claves de _MOTORES_ETIQUETA se comparan literalmente
         # en _obtener_filtros_extra() — sin envolver, mismo motivo que en
         # PanelAzure._construir_controles_extra().
-        self.combo_motor = wx.ComboBox(
+        self.combo_motor = crear_desplegable(
             self,
             style=wx.CB_READONLY,
             choices=["Todos"] + list(self._MOTORES_ETIQUETA.keys()),
@@ -2124,7 +2125,7 @@ class PanelSonidos(wx.Panel):
 
         sizer.Add(wx.StaticText(self, label=_("Probar un efecto:")), 0, wx.LEFT, 8)
         self._ids_sonidos = list(SONIDOS_DISPONIBLES.keys())
-        self.combo_sonidos = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_sonidos = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_sonidos.Set([SONIDOS_DISPONIBLES[i] for i in self._ids_sonidos])
         self.combo_sonidos.SetSelection(0)
         self.combo_sonidos.Bind(wx.EVT_COMBOBOX, self.al_cambiar_sonido_seleccionado)
@@ -2226,7 +2227,7 @@ class PanelAsistenteBiblioteca(wx.Panel):
         )
 
         sizer.Add(wx.StaticText(self, label=_("Plantilla:")), 0, wx.LEFT, 8)
-        self.combo_plantillas = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_plantillas = crear_desplegable(self, style=wx.CB_READONLY)
         self.combo_plantillas.Bind(wx.EVT_COMBOBOX, self.al_seleccionar_plantilla)
         sizer.Add(self.combo_plantillas, 0, wx.EXPAND | wx.ALL, 8)
 
@@ -2373,7 +2374,7 @@ class _DialogoPerfil(wx.Dialog):
         sizer.Add(self.txt_nombre, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 10)
 
         sizer.Add(wx.StaticText(self, label=_("Voz:")), 0, wx.LEFT | wx.TOP, 10)
-        self.combo_voz = wx.ComboBox(self, style=wx.CB_READONLY)
+        self.combo_voz = crear_desplegable(self, style=wx.CB_READONLY)
         self._datos_voz = []
         nombres_voz = []
         if pestana_lectura is not None and hasattr(pestana_lectura, 'combo_voz'):
