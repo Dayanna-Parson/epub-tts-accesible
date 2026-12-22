@@ -7,6 +7,7 @@ import wx.lib.mixins.listctrl as listmix
 from app.config_rutas import ruta_config
 from app.motor.reproductor_sonidos import reproducir, LIST_NAV, ERROR
 from app.interfaz.desplegable_accesible import crear_desplegable
+from app.interfaz.lista_accesible import crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -171,7 +172,7 @@ class PanelProveedorIA(wx.Panel):
         sizer.Add(hbox_busqueda, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         # 4. ListCtrl de voces con casillas nativas
-        self.lista_voces = ListaVocesCheck(self)
+        self.lista_voces = crear_lista_casillas(self, ListaVocesCheck)
         self.lista_voces.InsertColumn(0, _("Nombre"), width=280)
         self.lista_voces.InsertColumn(1, _("Género"), width=80)
         self.lista_voces.InsertColumn(2, _("Idioma"), width=200)

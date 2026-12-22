@@ -20,6 +20,7 @@ from app.interfaz.ui_recursos import aplicar_icono_boton
 from app.interfaz.arbol_accesible import crear_arbol
 from app.servicios.cliente_gemini import TEMPERATURA_DEFECTO as TEMPERATURA_DEFECTO_GEMINI
 from app.interfaz.desplegable_accesible import crear_desplegable
+from app.interfaz.lista_accesible import crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -1419,7 +1420,7 @@ class PanelSapi5(wx.Panel):
         self.chk_solo_favs.Bind(wx.EVT_CHECKBOX, self._al_filtrar)
         sizer.Add(self.chk_solo_favs, 0, wx.LEFT | wx.BOTTOM, 8)
 
-        self.lista_voces = ListaVocesCheck(self)
+        self.lista_voces = crear_lista_casillas(self, ListaVocesCheck)
         self.lista_voces.InsertColumn(0, _("Nombre"), width=320)
         self.lista_voces.InsertColumn(1, _("Idioma"), width=200)
         self.lista_voces.SetHelpText(

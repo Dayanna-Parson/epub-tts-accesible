@@ -3164,3 +3164,6 @@ msgstr ""
 
 msgid "Archivo"
 msgstr ""
+
+msgid "Marcada"
+msgstr ""

@@ -44,6 +44,7 @@ from app.motor.reproductor_sonidos import (
 )
 from app.interfaz.ui_recursos import aplicar_icono_boton
 from app.interfaz.desplegable_accesible import crear_desplegable
+from app.interfaz.lista_accesible import crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -405,7 +406,7 @@ class PestanaGrabacion(wx.Panel):
         # Columna der: voces favoritas con ListaVocesCheck + columnas
         sz_voces = wx.BoxSizer(wx.VERTICAL)
         lbl_voces = wx.StaticText(self, label=_("Asigna voces a la etiqueta seleccionada:"))
-        self.check_voces = ListaVocesCheck(self)
+        self.check_voces = crear_lista_casillas(self, ListaVocesCheck)
         self.check_voces.InsertColumn(0, _("Nombre de la voz"), width=210)
         self.check_voces.InsertColumn(1, _("Género"),           width=70)
         self.check_voces.InsertColumn(2, _("Idioma"),           width=130)

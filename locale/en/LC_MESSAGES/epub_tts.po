@@ -3161,3 +3161,6 @@ msgstr "Close window"
 
 msgid "Archivo"
 msgstr "File"
+
+msgid "Marcada"
+msgstr "Checked"
