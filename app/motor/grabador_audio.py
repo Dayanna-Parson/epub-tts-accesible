@@ -113,6 +113,7 @@ _MAX_CHARS = {
     'azure':  4500,   # Azure acepta hasta ~5000 en SSML; usamos margen
     'eleven': 2400,   # ElevenLabs ~2500 por request en plan gratuito
     'polly':  2800,   # Polly: 3000 chars para text, 6000 para SSML
+    'deepgram': 1900, # Deepgram Aura-2: límite oficial de 2000 por petición
     'local':  50000,  # SAPI5 no tiene límite práctico
     'voicebox': 1500, # Voicebox (macOS): trozos cortos, generados en el Mac
 }
@@ -167,7 +168,7 @@ class GrabadorAudio:
         try:
             from app.config_rutas import cargar_claves
             claves = cargar_claves()
-            for proveedor in ('azure', 'polly', 'elevenlabs'):
+            for proveedor in ('azure', 'polly', 'elevenlabs', 'deepgram'):
                 if proveedor in claves:
                     self.config[proveedor] = claves[proveedor]
         except Exception as e:
@@ -521,6 +522,8 @@ class GrabadorAudio:
             self._grabar_elevenlabs(texto, datos_voz, ruta_salida)
         elif 'polly' in proveedor:
             self._grabar_polly(texto, datos_voz, ruta_salida)
+        elif 'deepgram' in proveedor:
+            self._grabar_deepgram(texto, datos_voz, ruta_salida)
         elif proveedor == 'local_32':
             self._grabar_sapi5_32(texto, datos_voz, ruta_salida)
         elif proveedor == 'voicebox':
@@ -814,6 +817,66 @@ class GrabadorAudio:
                 os.remove(ruta_tmp)
 
         logger.info(f"[ElevenLabs] {os.path.basename(ruta_salida)} (44.1kHz→44.1kHz 320k)")
+
+    # ANCLAJE_INICIO: GRABAR_DEEPGRAM
+    def _grabar_deepgram(self, texto: str, datos_voz, ruta_salida: str):
+        """
+        MP3 desde Deepgram Aura-2 (misma petición que ClienteDeepgram),
+        normalizado a 44 100 Hz mono 320 kbps con velocidad y volumen
+        aplicados igual que en ElevenLabs.
+        """
+        from app.servicios.cliente_deepgram import _URL_SPEAK, _MODELO_DEFAULT
+        api_key = self.config.get('deepgram', {}).get('api_key', '').strip()
+        if not api_key:
+            raise Exception("API Key de Deepgram no configurada.")
+
+        if isinstance(datos_voz, dict):
+            modelo = datos_voz.get('id') or _MODELO_DEFAULT
+        else:
+            modelo = str(datos_voz or '') or _MODELO_DEFAULT
+
+        response = requests.post(
+            _URL_SPEAK,
+            headers={"Authorization": f"Token {api_key}", "Content-Type": "application/json"},
+            params={"model": modelo, "encoding": "mp3"},
+            json={"text": texto},
+            timeout=60,
+        )
+        if response.status_code != 200:
+            detalle = ""
+            try:
+                detalle = response.json().get("err_msg", "")
+            except Exception:
+                logger.exception("[Deepgram] No se pudo interpretar el detalle de error de la respuesta")
+            raise Exception(f"Error Deepgram: {response.status_code} {detalle}".strip())
+
+        fd, ruta_tmp = tempfile.mkstemp(suffix='.mp3', prefix='tfh_dg_')
+        os.close(fd)
+        try:
+            with open(ruta_tmp, 'wb') as f:
+                f.write(response.content)
+            try:
+                import math
+                from pydub import AudioSegment
+                audio = AudioSegment.from_file(ruta_tmp, format='mp3')
+                if self._velocidad != 50:
+                    fs_efectiva = max(1, int(audio.frame_rate * (0.5 + self._velocidad / 100)))
+                    audio = audio._spawn(audio.raw_data, overrides={"frame_rate": fs_efectiva})
+                if self._volumen == 0:
+                    audio = audio.apply_gain(-120)
+                elif self._volumen != 100:
+                    audio = audio.apply_gain(20 * math.log10(self._volumen / 100))
+                audio = audio.set_frame_rate(44100).set_channels(1)
+                audio.export(ruta_salida, format='mp3', bitrate='320k')
+            except Exception:
+                logger.warning("Ajuste de velocidad/volumen de Deepgram con pydub falló; se usa recodificación de respaldo", exc_info=True)
+                self._recodificar_mp3_320k(ruta_tmp, ruta_salida)
+        finally:
+            if os.path.exists(ruta_tmp):
+                os.remove(ruta_tmp)
+
+        logger.info(f"[Deepgram] {os.path.basename(ruta_salida)} (44.1kHz 320k)")
+    # ANCLAJE_FIN: GRABAR_DEEPGRAM
 
     # ------------------------------------------------------------------ #
     # Motor: Amazon Polly (MP3 nativo via boto3)
