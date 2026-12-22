@@ -159,6 +159,13 @@ class ListaCasillasMac(dv.DataViewListCtrl):
             fila = self.GetFirstSelected()
             if fila != -1:
                 self.ToggleItem(fila)
+                # La tabla nativa no avisa a VoiceOver del cambio de la casilla.
+                from app.motor import anunciador_lector
+                from app.motor.gestor_idioma import traducir as _
+                anunciador_lector.hablar(
+                    _("Marcada") if self.IsItemChecked(fila) else _("No marcada"),
+                    interrumpir=True,
+                )
                 if self._manejadores["activada"] and codigo != wx.WXK_SPACE:
                     self._avisar("activada", fila)
                 evento.Skip(False)

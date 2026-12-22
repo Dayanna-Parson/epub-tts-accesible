@@ -3167,3 +3167,12 @@ msgstr ""
 
 msgid "Marcada"
 msgstr ""
+
+msgid "Todos los idiomas"
+msgstr ""
+
+msgid "Filtra las voces locales por idioma."
+msgstr ""
+
+msgid "No marcada"
+msgstr ""

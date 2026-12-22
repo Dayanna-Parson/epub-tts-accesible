@@ -3164,3 +3164,12 @@ msgstr "File"
 
 msgid "Marcada"
 msgstr "Checked"
+
+msgid "Todos los idiomas"
+msgstr "All languages"
+
+msgid "Filtra las voces locales por idioma."
+msgstr "Filters local voices by language."
+
+msgid "No marcada"
+msgstr "Not checked"

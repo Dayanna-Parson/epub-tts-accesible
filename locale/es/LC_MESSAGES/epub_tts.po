@@ -3169,3 +3169,12 @@ msgstr "Archivo"
 
 msgid "Marcada"
 msgstr "Marcada"
+
+msgid "Todos los idiomas"
+msgstr "Todos los idiomas"
+
+msgid "Filtra las voces locales por idioma."
+msgstr "Filtra las voces locales por idioma."
+
+msgid "No marcada"
+msgstr "No marcada"

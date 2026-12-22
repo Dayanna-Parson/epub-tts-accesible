@@ -1412,6 +1412,20 @@ class PanelSapi5(wx.Panel):
             0, wx.ALL, 8,
         )
 
+        # Filtro por idioma: en macOS hay cientos de voces de muchos idiomas.
+        hbox_idioma = wx.BoxSizer(wx.HORIZONTAL)
+        hbox_idioma.Add(
+            wx.StaticText(self, label=_("Idioma:")),
+            0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 6,
+        )
+        self.combo_idioma = crear_desplegable(self, choices=[_("Todos los idiomas")])
+        self.combo_idioma.SetSelection(0)
+        self.combo_idioma.SetHelpText(_("Filtra las voces locales por idioma."))
+        self.combo_idioma.Bind(wx.EVT_COMBOBOX, self._al_filtrar)
+        self._codigos_idioma = [""]
+        hbox_idioma.Add(self.combo_idioma, 1)
+        sizer.Add(hbox_idioma, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
         self.chk_solo_favs = wx.CheckBox(self, label=_("Solo favoritas"))
         self.chk_solo_favs.SetHelpText(
             _("Marcada: muestra solo las voces SAPI5 marcadas como favoritas. "
@@ -1449,11 +1463,26 @@ class PanelSapi5(wx.Panel):
         self.SetAcceleratorTable(wx.AcceleratorTable([(wx.ACCEL_ALT, ord('P'), id_play)]))
 
         self.SetSizer(sizer)
-        self.primer_control = self.chk_solo_favs
+        self.primer_control = self.combo_idioma
 
     @property
     def ultimo_control(self):
         return self.btn_escuchar
+
+    def _rellenar_idiomas(self):
+        """Carga en el filtro los idiomas presentes, conservando el elegido si sigue existiendo."""
+        from app.interfaz.selector_voz_compartido import PanelProveedorIA
+        codigo_actual = self._codigos_idioma[max(0, self.combo_idioma.GetSelection())]
+        codigos = sorted({v.get("idioma", "") for v in self.voces_todas if v.get("idioma")})
+        self._codigos_idioma = [""] + codigos
+        nombres = [_("Todos los idiomas")]
+        for codigo in codigos:
+            legible = PanelProveedorIA._LOCALES_ES.get(codigo.replace("_", "-"))
+            nombres.append("{legible} ({codigo})".format(legible=legible, codigo=codigo) if legible else codigo)
+        self.combo_idioma.Set(nombres)
+        self.combo_idioma.SetSelection(
+            self._codigos_idioma.index(codigo_actual) if codigo_actual in self._codigos_idioma else 0
+        )
 
     def cargar_datos(self):
         self.voces_todas = []
@@ -1477,6 +1506,7 @@ class PanelSapi5(wx.Panel):
                 bridge.cerrar()
         except Exception:
             logger.exception("Error al cargar voces SAPI5 de 32 bits")
+        self._rellenar_idiomas()
         self._filtrar_y_mostrar()
 
     def _al_filtrar(self, evento):
@@ -1487,11 +1517,14 @@ class PanelSapi5(wx.Panel):
         self.lista_voces.DeleteAllItems()
         self.mapa_indices = {}
         solo_favs = self.chk_solo_favs.IsChecked()
+        idioma_elegido = self._codigos_idioma[max(0, self.combo_idioma.GetSelection())]
         idx = 0
         for voz in self.voces_todas:
             id_voz = voz.get("id", "")
             es_favorita = id_voz in self.favoritos
             if solo_favs and not es_favorita:
+                continue
+            if idioma_elegido and voz.get("idioma", "") != idioma_elegido:
                 continue
             pos = self.lista_voces.InsertItem(idx, voz.get("nombre", ""))
             self.lista_voces.SetItem(pos, 1, voz.get("idioma", ""))
