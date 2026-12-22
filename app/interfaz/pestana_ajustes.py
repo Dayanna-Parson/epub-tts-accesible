@@ -20,7 +20,7 @@ from app.interfaz.ui_recursos import aplicar_icono_boton
 from app.interfaz.arbol_accesible import crear_arbol
 from app.servicios.cliente_gemini import TEMPERATURA_DEFECTO as TEMPERATURA_DEFECTO_GEMINI
 from app.interfaz.desplegable_accesible import crear_desplegable
-from app.interfaz.lista_accesible import crear_lista_casillas
+from app.interfaz.lista_accesible import crear_lista, crear_lista_casillas
 from app.motor.gestor_idioma import traducir as _
 
 logger = logging.getLogger(__name__)
@@ -1670,7 +1670,7 @@ class PanelDiccionario(wx.Panel):
             0, wx.ALL, 8,
         )
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Palabra original"), width=200)
         self.lista.InsertColumn(1, _("Pronunciación fonética"), width=320)
         self.lista.SetHelpText(
@@ -1970,7 +1970,7 @@ class PanelAtajos(wx.Panel):
             "La tecla predeterminada aparece entre paréntesis junto al nombre."
         )), 0, wx.ALL, 10)
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Acción (tecla predeterminada entre paréntesis)"), width=340)
         self.lista.InsertColumn(1, _("Tecla asignada actualmente"), width=200)
         self.lista.SetHelpText(
@@ -2526,7 +2526,7 @@ class PanelPerfiles(wx.Panel):
             "El atajo Ctrl+Shift+U alterna entre los perfiles de la lista."
         )), 0, wx.EXPAND | wx.ALL, 10)
 
-        self.lista = wx.ListCtrl(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
+        self.lista = crear_lista(self, style=wx.LC_REPORT | wx.LC_SINGLE_SEL)
         self.lista.InsertColumn(0, _("Nombre del perfil"), width=280)
         self.lista.InsertColumn(1, _("Estado"), width=140)
         self.lista.SetHelpText(
