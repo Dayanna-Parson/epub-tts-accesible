@@ -75,6 +75,13 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
     echo "Instálalo con:  brew install ffmpeg"
 fi
 
+# Volcado de la interfaz para diagnosticar VoiceOver: activado por defecto.
+# Para abrir sin él:  EPUBTTS_VOLCADO_INTERFAZ=0 ./INICIAR_APP.command
+export EPUBTTS_VOLCADO_INTERFAZ="${EPUBTTS_VOLCADO_INTERFAZ:-1}"
+if [ "$EPUBTTS_VOLCADO_INTERFAZ" = "1" ]; then
+    echo "El volcado de la interfaz se guardará en: $PWD/registros/volcado_interfaz.txt"
+fi
+
 .venv/bin/python iniciar_epub_tts.py
 
 echo ""

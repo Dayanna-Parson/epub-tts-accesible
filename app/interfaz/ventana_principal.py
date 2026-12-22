@@ -134,6 +134,10 @@ class VentanaPrincipal(wx.Frame):
             self.SetMenuBar(barra_menu)
             self.Bind(wx.EVT_MENU, self.al_salir, item_cerrar)
             self.Bind(wx.EVT_MENU, self.al_salir, item_salir)
+            # VO+Mayús+M (abrir menú contextual en VoiceOver) llega como
+            # EVT_CONTEXT_MENU: abre el mismo menú que la tecla Aplicaciones
+            # en Windows. Los controles con menú propio lo gestionan antes.
+            self.Bind(wx.EVT_CONTEXT_MENU, lambda evento: self._mostrar_menu_contextual_seguro())
         # ANCLAJE_FIN: BARRA_MENU_MAC
 
         self.notebook.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self.al_cambiar_pestana)
