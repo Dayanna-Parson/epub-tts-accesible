@@ -3,6 +3,7 @@ import wx
 import os
 import json
 import logging
+import sys
 
 logger = logging.getLogger(__name__)
 from app.interfaz.pestana_biblioteca import PestanaBiblioteca
@@ -119,6 +120,22 @@ class VentanaPrincipal(wx.Frame):
 
         # Eventos
         self.Bind(wx.EVT_CLOSE, self.al_cerrar)
+
+        # ANCLAJE_INICIO: BARRA_MENU_MAC
+        # En macOS, Comando+W y Comando+Q solo funcionan si están en la barra
+        # de menús del sistema. wx.ID_EXIT pasa solo al menú de la aplicación.
+        # En Windows no hay barra de menús: todo sigue en los menús contextuales.
+        if sys.platform == "darwin":
+            barra_menu = wx.MenuBar()
+            menu_archivo = wx.Menu()
+            item_cerrar = menu_archivo.Append(wx.ID_CLOSE, _("Cerrar ventana") + "\tCtrl+W")
+            item_salir = menu_archivo.Append(wx.ID_EXIT, _("Salir") + "\tCtrl+Q")
+            barra_menu.Append(menu_archivo, _("Archivo"))
+            self.SetMenuBar(barra_menu)
+            self.Bind(wx.EVT_MENU, self.al_salir, item_cerrar)
+            self.Bind(wx.EVT_MENU, self.al_salir, item_salir)
+        # ANCLAJE_FIN: BARRA_MENU_MAC
+
         self.notebook.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self.al_cambiar_pestana)
 
         # Bucle de tabulación accesible a nivel de ventana.
@@ -417,6 +434,10 @@ class VentanaPrincipal(wx.Frame):
 
         self._guardar_sesion()
         self.Destroy()
+        if sys.platform == "darwin":
+            # En macOS la aplicación no termina sola al cerrar la ventana
+            # principal si queda alguna ventana oculta: se cierra aquí.
+            wx.CallAfter(wx.GetApp().ExitMainLoop)
     # ANCLAJE_FIN: EVENTOS_GLOBALES
 
     # ANCLAJE_INICIO: MEMORIA_SESION

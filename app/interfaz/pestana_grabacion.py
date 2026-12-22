@@ -24,6 +24,7 @@ Accesibilidad NVDA:
 import wx
 import wx.lib.mixins.listctrl as listmix
 import os
+import sys
 import json
 import threading
 import subprocess
@@ -647,7 +648,10 @@ class PestanaGrabacion(wx.Panel):
                 pos = self.check_voces.InsertItem(idx, desc)
                 self.check_voces.SetItem(pos, 1, "")
                 self.check_voces.SetItem(pos, 2, "")
-                self.check_voces.SetItem(pos, 3, _("Local (SAPI5)"))
+                self.check_voces.SetItem(
+                    pos, 3,
+                    _("Local (macOS)") if sys.platform == "darwin" else _("Local (SAPI5)"),
+                )
                 self._mapa_indices[pos] = datos
                 self.voces_disponibles.append((desc, datos))
                 idx += 1

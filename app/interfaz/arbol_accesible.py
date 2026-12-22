@@ -296,7 +296,11 @@ class ArbolMac(dv.DataViewTreeCtrl):
     def _al_cambiar_seleccion_nativa(self, evento):
         if self._ignorar_evento:
             return
-        item = evento.GetItem()
+        # La selección real del control manda: en macOS el elemento del
+        # evento no siempre coincide con la fila que acaba de seleccionarse.
+        item = super().GetSelection()
+        if item is None or not item.IsOk():
+            item = evento.GetItem()
         nodo = self._nodo_de_item(item)
         anterior = self._seleccion
         if nodo is None or nodo is anterior:
@@ -388,14 +392,26 @@ class ArbolMac(dv.DataViewTreeCtrl):
             nodo._item = super().AppendContainer(item_padre, nodo.texto)
         else:
             nodo._item = super().AppendItem(item_padre, nodo.texto)
-        self._nodo_por_id[nodo._item.GetID()] = nodo
+        self._nodo_por_id[self._clave(nodo._item)] = nodo
         for hijo in nodo.hijos:
             self._volcar(nodo._item, hijo)
 
     def _nodo_de_item(self, item):
         if item is None or not item.IsOk():
             return None
-        return self._nodo_por_id.get(item.GetID())
+        return self._nodo_por_id.get(self._clave(item))
+
+    @staticmethod
+    def _clave(item):
+        """
+        Clave estable de un DataViewItem. GetID() puede devolver un objeto
+        puntero nuevo en cada llamada; su valor numérico sí es siempre el mismo.
+        """
+        identificador = item.GetID()
+        try:
+            return int(identificador)
+        except (TypeError, ValueError):
+            return identificador
 
     def _nodos_superiores(self):
         if self._raiz is None:

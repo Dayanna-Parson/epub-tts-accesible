@@ -3146,3 +3146,18 @@ msgstr "Could not download the update:\n{error}"
 
 msgid "Dividiendo... {actual} de {total} capítulos."
 msgstr "Splitting... {actual} of {total} chapters."
+
+msgid "Voces Locales del Mac"
+msgstr "Local Mac Voices"
+
+msgid "Voces del Mac instaladas en este equipo:"
+msgstr "Mac voices installed on this computer:"
+
+msgid "Local (macOS)"
+msgstr "Local (macOS)"
+
+msgid "Cerrar ventana"
+msgstr "Close window"
+
+msgid "Archivo"
+msgstr "File"

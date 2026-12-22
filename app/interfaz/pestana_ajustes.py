@@ -24,6 +24,15 @@ from app.motor.gestor_idioma import traducir as _
 logger = logging.getLogger(__name__)
 
 
+# ANCLAJE_INICIO: NOMBRE_VOCES_LOCALES
+def _nombre_voces_locales():
+    """Nombre del apartado de voces locales: SAPI5 en Windows, voces del Mac en macOS."""
+    if sys.platform == "darwin":
+        return _("Voces Locales del Mac")
+    return _("Voces Locales SAPI5")
+# ANCLAJE_FIN: NOMBRE_VOCES_LOCALES
+
+
 # ListaVocesCheck se mudó a app/interfaz/selector_voz_compartido.py (bloque
 # ANCLAJE LISTA_VOCES_CHECK), importada arriba junto a PanelProveedorIA.
 
@@ -1394,7 +1403,10 @@ class PanelSapi5(wx.Panel):
         sizer = wx.BoxSizer(wx.VERTICAL)
 
         sizer.Add(
-            wx.StaticText(self, label=_("Voces SAPI5 instaladas en este equipo:")),
+            wx.StaticText(self, label=(
+                _("Voces del Mac instaladas en este equipo:") if sys.platform == "darwin"
+                else _("Voces SAPI5 instaladas en este equipo:")
+            )),
             0, wx.ALL, 8,
         )
 
@@ -2758,7 +2770,7 @@ class PestanaAjustes(wx.Panel):
         self.panel_derecho.AddPage(self.pag_deepgram,    "Deepgram Aura-2")
         self.panel_derecho.AddPage(self.pag_polly,       "Amazon Polly")
         self.panel_derecho.AddPage(self.pag_elevenlabs,  "ElevenLabs")
-        self.panel_derecho.AddPage(self.pag_sapi5,       _("Voces Locales SAPI5"))
+        self.panel_derecho.AddPage(self.pag_sapi5,       _nombre_voces_locales())
         self.panel_derecho.AddPage(self.pag_diccionario, _("Reglas del Diccionario"))
         self.panel_derecho.AddPage(self.pag_atajos,      _("Atajos de Teclado"))
         self.panel_derecho.AddPage(self.pag_sonidos,     _("Efectos de Sonido"))
@@ -2842,7 +2854,7 @@ class PestanaAjustes(wx.Panel):
         nodo_eleven = self.arbol_cat.AppendItem(nodo_voces, "ElevenLabs")
         self._nodos[nodo_eleven] = self._PAG_ELEVENLABS
 
-        nodo_sapi5 = self.arbol_cat.AppendItem(nodo_voces, _("Voces Locales SAPI5"))
+        nodo_sapi5 = self.arbol_cat.AppendItem(nodo_voces, _nombre_voces_locales())
         self._nodos[nodo_sapi5] = self._PAG_SAPI5
 
         nodo_diccionario = self.arbol_cat.AppendItem(raiz, _("Reglas del Diccionario"))

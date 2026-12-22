@@ -3151,3 +3151,18 @@ msgstr "No se pudo descargar la actualización:\n{error}"
 
 msgid "Dividiendo... {actual} de {total} capítulos."
 msgstr "Dividiendo... {actual} de {total} capítulos."
+
+msgid "Voces Locales del Mac"
+msgstr "Voces Locales del Mac"
+
+msgid "Voces del Mac instaladas en este equipo:"
+msgstr "Voces del Mac instaladas en este equipo:"
+
+msgid "Local (macOS)"
+msgstr "Local (macOS)"
+
+msgid "Cerrar ventana"
+msgstr "Cerrar ventana"
+
+msgid "Archivo"
+msgstr "Archivo"

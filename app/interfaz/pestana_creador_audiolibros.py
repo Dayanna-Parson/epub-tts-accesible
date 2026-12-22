@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 import json
 import logging
 import subprocess
@@ -25,7 +26,7 @@ _NOMBRES_PROVEEDOR = {
     "polly":      "Amazon Polly",
     "elevenlabs": "ElevenLabs",
     "deepgram":   "Deepgram Aura-2",
-    "local":      "Local SAPI5",
+    "local":      "Local macOS" if sys.platform == "darwin" else "Local SAPI5",
     "local_32":   "Local SAPI5 (32 bits)",
 }
 
